@@ -370,6 +370,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
     addTray();
 
     g_sens.notify = g_host;
+    if (!iniPath.empty()) g_sens.histPath = iniPath.substr(0, iniPath.rfind(L'\\')) + L"\\history.bin";
     g_sens.start();
     // prima citire a partitiilor, ca widget-urile sa aiba inaltimea corecta
     Sleep(50);

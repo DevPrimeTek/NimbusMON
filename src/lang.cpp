@@ -356,6 +356,10 @@ const Tr TABLE[] = {
 {L"Se citește încărcarea pe părți…", L"Reading the load per part…", L"Чтение нагрузки по блокам…"},
 {L"Windows nu raportează încărcarea pe părți ale plăcii video.", L"Windows doesn't report the load per part of the graphics card.", L"Windows не сообщает нагрузку по блокам видеокарты."},
 {L"Copiere", L"Copy", L"Копирование"},
+{L"Istoric", L"History", L"История"},
+{L"7 zile", L"7 days", L"7 дней"},
+{L"−7 zile", L"−7 days", L"−7 дней"},
+{L"Istoricul se strânge cât timp rulează NimbusMON.", L"History is collected while NimbusMON is running.", L"История собирается, пока работает NimbusMON."},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

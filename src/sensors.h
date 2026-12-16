@@ -65,8 +65,30 @@ struct Live {
 
 enum HistId { H_CPU, H_RAM, H_GPU, H_GPUT, H_CPUT, H_GPUW, H_VRAM, H_DR, H_DW, H_RX, H_TX, H_FREQ, H_GMEM, H_DACT, H_COUNT };
 
+// istoric lung: o valoare pe minut (media si maximul) pentru fiecare HistId, 7 zile, salvat pe disc (history.cpp)
+struct LongHist {
+    static const int SLOTS = 7 * 24 * 60;
+    uint32_t stamp[SLOTS] = {};  // minutul (de la 1.1.1970) scris in slot; alt numar = slot gol
+    float avg[SLOTS][H_COUNT], mx[SLOTS][H_COUNT];
+    uint32_t curMin = 0;         // minutul in curs, inca neagregat
+    double sum[H_COUNT] = {};
+    int n[H_COUNT] = {};
+    float cmax[H_COUNT] = {};
+    bool dirty = false;
+    void add(const float* vals);  // la fiecare citire (sub lock-ul exclusiv)
+    // umple `out` cu Ring::N puncte pe ultimele `minutes` minute: media sau maximul fiecarui interval, NAN = fara date
+    void bucket(int id, int minutes, bool useMax, Ring& out) const;
+    bool load(const std::wstring& path);
+    bool save(const std::wstring& path);
+    void close() { flush(); }  // la iesire: scrie si minutul inceput
+private:
+    void flush();
+};
+
 class Sensors {
 public:
+    LongHist longHist;
+    std::wstring histPath;  // %APPDATA%\NimbusMON\history.bin (setat de aplicatie inainte de start)
     SRWLOCK lk = SRWLOCK_INIT;
     Live live;
     Ring hist[H_COUNT];
@@ -82,7 +104,7 @@ public:
     bool sysReady = false, disksReady = false, lhmOk = false;
     uint64_t startedTick = GetTickCount64();
 
-    std::atomic<bool> wantProcs{false};
+    std::atomic<bool> wantProcs{false}; std::atomic<bool> wantGpuProcs{false};  // tabul Procese deschis -> coloana GPU
     std::atomic<bool> wantDetail{false};  // fereastra principala deschisa -> incarca NVML
     std::atomic<float> gpuLimitW{NAN};    // limita de consum memorata din NVML
     std::atomic<float> gpuWPerPct{NAN};   // calibrare: wati per procent de putere raportat de driver

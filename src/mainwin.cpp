@@ -10,6 +10,7 @@
 #include <psapi.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <map>
 
 HWND g_main = nullptr;
 
@@ -35,6 +36,7 @@ float maxScroll = 0;
 
 wstring procFilter;
 int procSort = 2; bool procDesc = true; DWORD selPid = 0;
+int histRange = 0;  // graficele: 0 = 5 minute, 1 = 24 de ore, 2 = 7 zile
 
 // consumul propriu al aplicatiei
 float selfCpu = 0; uint64_t selfMem = 0, selfWs = 0, selfPrevCpu = 0, selfPrevTick = 0;
@@ -167,16 +169,33 @@ void chartCard(float x, float y, float w, float h, const wchar_t* title, std::in
                const ValFmt* vfs = nullptr) {
     card(x, y, w, h);
     if (!visible(y, h)) return;
-    g.text(title, x + PAD, y + PAD - 2, w * 0.4f, 22, T::fsTitle, 700, C(T::text));
-    const Ring* rs[6]; uint32_t cs[6]; const wchar_t* ls[6];
+    float tw0 = std::min(w * 0.4f, g.textW(title, T::fsTitle, 700) + 4);
+    g.text(title, x + PAD, y + PAD - 2, tw0, 22, T::fsTitle, 700, C(T::text));
+    // perioada graficului: 5 minute (o valoare pe secunda) sau istoricul salvat pe disc (o valoare pe minut)
+    static const wchar_t* rl[] = {L"5 min", L"24 h", nullptr};
+    float sx = x + PAD + tw0 + 12;
+    for (int r = 0; r < 3; r++) {
+        wstring t = r == 2 ? wstring(tr(L"7 zile")) : wstring(rl[r]);
+        float bw = g.textW(t, T::fsSmall, 600) + 18;
+        button(sx, y + PAD - 3, bw, 24, t, [r] { histRange = r; }, histRange == r ? BT_SELECTED : BT_GHOST);
+        sx += bw + 4;
+    }
+    const Ring* rs[6]; const Ring* live[6]; uint32_t cs[6]; const wchar_t* ls[6];
+    static Ring longR[6];
     int n = 0;
-    for (int id : ids) rs[n++] = &g_sens.hist[id];
+    for (int id : ids) {
+        live[n] = &g_sens.hist[id];
+        if (histRange) { g_sens.longHist.bucket(id, histRange == 1 ? 24 * 60 : 7 * 24 * 60, false, longR[n]); rs[n] = &longR[n]; }
+        else rs[n] = live[n];
+        n++;
+    }
     n = 0; for (auto c : cols) cs[n++] = c;
     n = 0; for (auto l : labels) ls[n++] = l;
     float lx = x + w - PAD;
     for (int i = n - 1; i >= 0; i--) {
-        wstring t = wstring(ls[i]) + L"  " + fmtVal(rs[i]->last(), vfs ? vfs[i] : vf);
+        wstring t = wstring(ls[i]) + L"  " + fmtVal(live[i]->last(), vfs ? vfs[i] : vf);  // legenda arata mereu valoarea de acum
         float tw = g.textW(t, T::fsSmall, 600);
+        if (lx - tw - 18 < sx) break;  // card ingust: legenda nu intra peste butoane
         g.text(t, lx - tw, y + PAD - 2, tw + 2, 22, T::fsSmall, 600, C(cs[i]));
         g.circle(lx - tw - 9, y + PAD + 9, 4, C(cs[i]));
         lx -= tw + 26;
@@ -190,6 +209,15 @@ void chartCard(float x, float y, float w, float h, const wchar_t* title, std::in
         g.text(t, x + 4, ay + ah * i / gl - 9, 44 + PAD, 18, T::fsTiny, 400, C(T::muted), AL_R);
     }
     g.line(ax, ay + ah, ax + aw, ay + ah, C(T::grid), 1);
+    // capetele axei de timp
+    const wchar_t* from = histRange == 0 ? L"−5 min" : histRange == 1 ? L"−24 h" : tr(L"−7 zile");
+    g.text(from, ax, ay + ah + 1, 120, 16, T::fsTiny, 400, C(T::muted));
+    g.text(tr(L"acum"), ax + aw - 120, ay + ah + 1, 120, 16, T::fsTiny, 400, C(T::muted), AL_R);
+    if (histRange && n) {  // pauzele = minute in care aplicatia nu a rulat
+        bool any = false;
+        for (int i = 0; i < n && !any; i++) for (int k = 0; k < rs[i]->count && !any; k++) any = !std::isnan(rs[i]->at(k));
+        if (!any) g.text(tr(L"Istoricul se strânge cât timp rulează NimbusMON."), ax, ay, aw, ah, T::fsSmall, 400, C(T::muted), AL_C);
+    }
 }
 
 // card cu valoare mare si grafic mic (sparkline) in dreapta
@@ -292,7 +320,7 @@ float drawOverview(float x, float y, float w, float h) {
     }
     y += h2 + GAP;
 
-    chartCard(x, y, w, hc, tr(L"Încărcare — ultimele 5 minute"), {H_CPU, H_GPU, H_RAM}, {T::cCpu, T::cGpu, T::cRam}, {L"CPU", L"GPU", L"RAM"}, 100, VF_PCT);
+    chartCard(x, y, w, hc, tr(L"Încărcare"), {H_CPU, H_GPU, H_RAM}, {T::cCpu, T::cGpu, T::cRam}, {L"CPU", L"GPU", L"RAM"}, 100, VF_PCT);
     y += hc + GAP;
 
     // statistici sesiune / alerte / top procese
@@ -585,7 +613,7 @@ float drawGpu(float x, float y, float w, float h) {
 
     // rand 3: graficul pe ultimele 5 minute
     static const ValFmt vfs[] = {VF_PCT, VF_PCT, VF_DEG};
-    chartCard(x, y, w, hc, tr(L"Ultimele 5 minute"), {H_GPU, H_VRAM, H_GPUT}, {T::cGpu, T::cVram, T::cWrite}, {L"GPU", L"VRAM", tr(L"Temp")}, 100, VF_PCT, vfs);
+    chartCard(x, y, w, hc, tr(L"Istoric"), {H_GPU, H_VRAM, H_GPUT}, {T::cGpu, T::cVram, T::cWrite}, {L"GPU", L"VRAM", tr(L"Temp")}, 100, VF_PCT, vfs);
     return y + hc;
 }
 
@@ -729,7 +757,13 @@ float drawSensors(float x, float y, float w, float h) {
     return y + th;
 }
 
+// incarcarea pe placa video a unui proces (din contoarele "GPU Engine"; 0 = nu o foloseste)
+std::map<DWORD, float> gpuByPid;
+float gpuOf(DWORD pid) { auto it = gpuByPid.find(pid); return it == gpuByPid.end() ? 0.f : it->second; }
+
 float drawProcs(float x, float y, float w, float h) {
+    gpuByPid.clear();
+    for (auto& gp : g_sens.gpuProcs) gpuByPid[gp.pid] = gp.util;
     float yEnd = y + h;
     card(x, y, w, 60);
     g.fill(x + PAD, y + 12, 360, 36, C(T::panel2), T::radiusSm);
@@ -768,17 +802,18 @@ float drawProcs(float x, float y, float w, float h) {
             case 0: r = a.pid < b.pid ? -1 : a.pid > b.pid; break;
             case 1: r = _wcsicmp(a.name.c_str(), b.name.c_str()); break;
             case 2: r = a.cpu < b.cpu ? -1 : a.cpu > b.cpu; break;
-            case 3: r = a.mem < b.mem ? -1 : a.mem > b.mem; break;
-            case 4: r = a.threads < b.threads ? -1 : a.threads > b.threads; break;
+            case 3: { float ga = gpuOf(a.pid), gb = gpuOf(b.pid); r = ga < gb ? -1 : ga > gb; break; }
+            case 4: r = a.mem < b.mem ? -1 : a.mem > b.mem; break;
+            case 5: r = a.threads < b.threads ? -1 : a.threads > b.threads; break;
         }
         return procDesc ? r > 0 : r < 0;
     });
     float rh = 30, th = std::max(200.f, yEnd - y);
     card(x, y, w, th);
     float iw = w - 2 * PAD - 8;
-    float cx[] = {0, 0.10f, 0.62f, 0.76f, 0.90f}, cwid[] = {0.09f, 0.5f, 0.13f, 0.13f, 0.10f};
-    const wchar_t* hd[] = {L"PID", tr(L"Nume"), L"CPU", tr(L"Memorie privată"), tr(L"Fire")};
-    for (int i = 0; i < 5; i++) {
+    float cx[] = {0, 0.10f, 0.52f, 0.64f, 0.76f, 0.90f}, cwid[] = {0.09f, 0.40f, 0.11f, 0.11f, 0.13f, 0.10f};
+    const wchar_t* hd[] = {L"PID", tr(L"Nume"), L"CPU", L"GPU", tr(L"Memorie privată"), tr(L"Fire")};
+    for (int i = 0; i < 6; i++) {
         wstring t = hd[i];
         if (procSort == i) t += procDesc ? L"  ▼" : L"  ▲";
         float hx = x + PAD + cx[i] * iw;
@@ -796,8 +831,10 @@ float drawProcs(float x, float y, float w, float h) {
             g.text(std::to_wstring(p.pid), x + PAD, yy, cwid[0] * iw, rh, T::fsSmall, 400, C(T::muted), AL_R);
             g.text(p.name, x + PAD + cx[1] * iw, yy, cwid[1] * iw, rh, T::fsSmall, 600, C(T::text));
             g.text(F(L"%.1f%%", p.cpu), x + PAD + cx[2] * iw, yy, cwid[2] * iw, rh, T::fsSmall, 700, level(p.cpu, 25, 60), AL_R);
-            g.text(fmtBytes((double)p.mem), x + PAD + cx[3] * iw, yy, cwid[3] * iw, rh, T::fsSmall, 400, C(T::text), AL_R);
-            g.text(std::to_wstring(p.threads), x + PAD + cx[4] * iw, yy, cwid[4] * iw, rh, T::fsSmall, 400, C(T::muted), AL_R);
+            float gu = gpuOf(p.pid);  // gol = nu foloseste placa video
+            if (gu > 0) g.text(F(gu < 10 ? L"%.1f%%" : L"%.0f%%", gu), x + PAD + cx[3] * iw, yy, cwid[3] * iw, rh, T::fsSmall, 700, level(gu, 25, 60), AL_R);
+            g.text(fmtBytes((double)p.mem), x + PAD + cx[4] * iw, yy, cwid[4] * iw, rh, T::fsSmall, 400, C(T::text), AL_R);
+            g.text(std::to_wstring(p.threads), x + PAD + cx[5] * iw, yy, cwid[5] * iw, rh, T::fsSmall, 400, C(T::muted), AL_R);
         }
         yy += rh;
     }
@@ -1330,7 +1367,7 @@ void paint() {
     rt->PopAxisAlignedClip();
     if (rt->EndDraw() == D2DERR_RECREATE_TARGET) releaseRt();
     if (scrollY[tab] > maxScroll) { scrollY[tab] = maxScroll; InvalidateRect(g_main, nullptr, FALSE); }
-    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC);
+    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC); g_sens.wantGpuProcs = (tab == TB_PROC);
     g_sens.wantDetail = (tab == TB_GPU);
 }
 
@@ -1421,7 +1458,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (i >= 0) {
                 auto fn = hits[i].fn;
                 fn();
-                g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC);
+                g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC); g_sens.wantGpuProcs = (tab == TB_PROC);
                 g_sens.wantDetail = (tab == TB_GPU);
                 if (g_main) InvalidateRect(h, nullptr, FALSE);
             }
@@ -1458,7 +1495,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case WM_CLOSE:
             ShowWindow(h, SW_HIDE);
             releaseRt();
-            g_sens.wantProcs = false;
+            g_sens.wantProcs = false; g_sens.wantGpuProcs = false;
             g_sens.wantDetail = false;  // opreste procesul NVML
             saveSettings();             // memoreaza limita de consum GPU
             {   // compacteaza heap-urile si elibereaza paginile fizice ramase de la desenarea ferestrei
@@ -1528,6 +1565,6 @@ void showMain(int t) {
     ShowWindow(g_main, IsIconic(g_main) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(g_main);
     InvalidateRect(g_main, nullptr, FALSE);
-    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC);
+    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC); g_sens.wantGpuProcs = (tab == TB_PROC);
     g_sens.wantDetail = (tab == TB_GPU);
 }

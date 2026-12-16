@@ -753,6 +753,7 @@ void readPartitions(std::vector<Partition>& out) {
 
 // =================================================================== bucla
 void Sensors::start() {
+    if (!histPath.empty()) longHist.load(histPath);
     stopEvt = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
     SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL);
@@ -762,6 +763,10 @@ void Sensors::stop() {
     SetEvent(stopEvt);
     WaitForSingleObject(thread, 3000);
     nvc.stop();
+    AcquireSRWLockExclusive(&lk);
+    longHist.close();  // inchide minutul in curs
+    longHist.save(histPath);
+    ReleaseSRWLockExclusive(&lk);
 }
 
 // procesul auxiliar NVML: scrie datele in memoria partajata pana cand parintele se inchide
@@ -884,7 +889,7 @@ void Sensors::loop() {
         bool doProcs = wantProcs.load() && (tick % 2 == 0);
         if (doProcs) procSampler.sample(procTmp);
         std::vector<GpuProc> gpTmp;
-        bool doGpuProcs = wantDetail.load() && kmt.ok;
+        bool doGpuProcs = (wantDetail.load() || wantGpuProcs.load()) && kmt.ok;
         float engTmp[GPU_ENG_COUNT];
         if (doGpuProcs) gpuProcSampler.sample(kmt.luid, gpTmp, engTmp);
         bool doParts = tick % 10 == 1;
@@ -907,9 +912,12 @@ void Sensors::loop() {
                                g.memTotalMB > 0 ? 100 * g.memUsedMB / g.memTotalMB : NAN,
                                live.diskR, live.diskW, live.netRx, live.netTx, live.freq, g.clockMem, live.diskAct};
         for (int i = 0; i < H_COUNT; i++) { hist[i].push(vals[i]); stat[i].add(vals[i]); }
+        longHist.add(vals);
         ReleaseSRWLockExclusive(&lk);
 
         if (notify) PostMessageW(notify, WM_APP_TICK, 0, 0);
+        // istoricul lung pe disc, la 10 minute (interfata doar citeste, deci ajunge lock-ul partajat)
+        if (tick % 600 == 599 && longHist.dirty) { Shared sh(*this); longHist.save(histPath); }
 
         // date lente (o data la pornire si la cerere / la 5 minute)
         if (slowReq.exchange(false) || tick % 300 == 0) {

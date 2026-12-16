@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Charts: 24-hour and 7-day history. Every chart (Overview, GPU, Storage) has "5 min / 24 h / 7 days" buttons. One value per minute is kept for 7 days in %APPDATA%\NimbusMON\history.bin (about 1.2 MB), saved every 10 minutes and on exit, so the history survives restarts. Minutes when NimbusMON wasn't running show as gaps.
+- Processes tab: new "GPU" column with each program's graphics card load (empty when it doesn't use it), sortable like the others.
+- Chart titles no longer say "last 5 minutes"; the time span is shown under the chart ("−24 h … now").
+
 ## 1.3.2
 
 - Installer: removed the patterns that made antivirus programs flag it. Uninstalling no longer copies itself to %TEMP% and no longer deletes itself through a hidden `cmd` / `ping` command; the installer no longer adds NimbusMON to Windows startup on its own (turn it on in the app: Settings › Start with Windows). Existing startup entries are kept on update.
@@ -14,13 +20,13 @@
 
 Candidates for the next versions, most useful first. Nothing here is promised; the order can change.
 
-- 24-hour and 7-day history saved on disk (today it covers 5 minutes): "why did it get hot last night?", "how long was the graphics card at 100%?".
 - Recent restarts and serious errors from the Windows event log: blue screens, unexpected shutdowns, crashed drivers.
 - Gaming session summary: min / average / max temperatures, power and load for the duration of a game, and whether the graphics card throttled.
 - Report to send to someone: an HTML file with the components, disk health, temperatures and alerts, for a technician or a forum.
-- Graphics card load and network traffic per process in the Processes tab.
+- Network traffic per process in the Processes tab.
 - Real CPU temperature without LibreHardwareMonitor on ASUS laptops (through the same interface as the fans); hard on other brands without a driver.
 - Keyboard shortcut that shows or hides the widgets, and a click-through mode for widgets.
+
 ## 1.3.0
 
 - Battery (laptops): charge level, charging or discharging power in W and time left on the Overview, in the sidebar, and battery health (current vs. factory capacity) and charge cycles on the System tab. Low battery shows as an alert.
