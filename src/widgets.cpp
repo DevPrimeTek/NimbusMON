@@ -21,7 +21,7 @@ const float PAD = 14;
 const wchar_t* CLS = L"NimbusMONWidget";
 Widget* cur = nullptr;  // widget-ul desenat acum (pentru butoane)
 
-enum { ID_OPEN = 1, ID_SETTINGS, ID_COMPACT, ID_BARCARD, ID_BARMINI, ID_SEPARATE, ID_HIDE, ID_TOP, ID_LOCK, ID_EXIT, ID_OP100 = 100 };
+enum { ID_OPEN = 1, ID_SETTINGS, ID_COMPACT, ID_BARCARD, ID_BARMINI, ID_SEPARATE, ID_HIDE, ID_TOP, ID_LOCK, ID_CLICK, ID_EXIT, ID_OP100 = 100 };
 enum { BTN_SETTINGS = 1, BTN_PIN };
 
 int nParts() { return (int)std::min<size_t>(g_sens.parts.size(), 6); }
@@ -462,10 +462,11 @@ void createWidget(int k) {
     // pozitie salvata invalida (monitor deconectat) -> implicita
     RECT test = {p.x, p.y, p.x + pw, p.y + ph};
     if (p.x == INT_MIN || !MonitorFromRect(&test, MONITOR_DEFAULTTONULL)) p = defaultPos(k, pw, ph);
-    DWORD ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (g_set.topmost ? WS_EX_TOPMOST : 0);
+    DWORD ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | (g_set.topmost ? WS_EX_TOPMOST : 0) |
+               (g_set.clickThrough ? WS_EX_TRANSPARENT : 0);
     W.h = CreateWindowExW(ex, CLS, APP_NAME L" widget", WS_POPUP, p.x, p.y, pw, ph, nullptr, nullptr, g_inst, nullptr);
     render(k);
-    ShowWindow(W.h, SW_SHOWNOACTIVATE);
+    if (!widgetsHidden) ShowWindow(W.h, SW_SHOWNOACTIVATE);
     if (!g_set.topmost) SetWindowPos(W.h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 }  // namespace
@@ -476,11 +477,21 @@ wstring gbPair0(double used, double total) {
     return F(L"%.1f / %.1f GB", used / 1073741824.0, total / 1073741824.0);
 }
 
+// Ctrl+Alt+W: ascunde sau arata widget-urile fara sa schimbe stilul ales (nu se salveaza)
+bool widgetsHidden = false;
+void widgetsToggle() {
+    if (g_set.widgetMode == WM_OFF) return;
+    widgetsHidden = !widgetsHidden;
+    for (auto& w : wd) if (w.h) ShowWindow(w.h, widgetsHidden ? SW_HIDE : SW_SHOWNOACTIVATE);
+    if (!widgetsHidden) widgetsUpdate();
+}
+
 void widgetsDestroy() {
     for (auto& w : wd) if (w.h) { DestroyWindow(w.h); w.h = nullptr; }
 }
 
 void widgetsApply() {
+    widgetsHidden = false;  // orice schimbare din setari le arata din nou
     widgetsDestroy();
     switch (g_set.widgetMode) {
         case WM_COMPACT: createWidget(W_COMPACT); break;
@@ -491,6 +502,7 @@ void widgetsApply() {
 }
 
 void widgetsUpdate() {
+    if (widgetsHidden) return;  // ascunse cu Ctrl+Alt+W: nu se mai deseneaza
     for (int k = 0; k < W_COUNT; k++) {
         if (!wd[k].h) continue;
         float nh = sizeH(k), nw = sizeW(k);
@@ -518,6 +530,7 @@ void widgetMenu(HWND owner, POINT pt) {
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(m, MF_STRING | (g_set.topmost ? MF_CHECKED : 0), ID_TOP, tr(L"Mereu deasupra"));
     AppendMenuW(m, MF_STRING | (g_set.locked ? MF_CHECKED : 0), ID_LOCK, tr(L"Blochează poziția"));
+    AppendMenuW(m, MF_STRING, ID_CLICK, tr(L"Clic prin widget-uri"));
     HMENU op = CreatePopupMenu();
     for (int o = 100; o >= 50; o -= 10) AppendMenuW(op, MF_STRING | (g_set.opacity == o ? MF_CHECKED : 0), ID_OP100 + o, F(L"%d%%", o).c_str());
     AppendMenuW(m, MF_POPUP, (UINT_PTR)op, tr(L"Opacitate"));
@@ -537,6 +550,7 @@ void widgetMenu(HWND owner, POINT pt) {
         case ID_HIDE: mode(WM_OFF); break;
         case ID_TOP: g_set.topmost = !g_set.topmost; saveSettings(); widgetsApply(); break;
         case ID_LOCK: g_set.locked = !g_set.locked; saveSettings(); break;
+        case ID_CLICK: g_set.clickThrough = true; saveSettings(); widgetsApply(); break;
         case ID_EXIT: quitApp(); break;
         default:
             if (cmd >= ID_OP100 + 50 && cmd <= ID_OP100 + 100) { g_set.opacity = cmd - ID_OP100; saveSettings(); widgetsUpdate(); }

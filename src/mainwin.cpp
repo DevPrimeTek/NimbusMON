@@ -1338,7 +1338,7 @@ float drawSettings(float x, float y, float w, float ah) {
         toggle(x + w - PAD - 46, yy + 5, on, fn);
         yy += 44;
     };
-    h = 44 + 4 * RS + 2 * 44 + 4;
+    h = 44 + 4 * RS + 4 * 44 + 4;
     card(x, y, w, h);
     cardTitle(x, y, w, tr(L"Widget-uri pe desktop"));
     yy = y + 44;
@@ -1367,6 +1367,11 @@ float drawSettings(float x, float y, float w, float ah) {
         [] { g_set.topmost = !g_set.topmost; saveSettings(); widgetsApply(); });
     row(tr(L"Blochează poziția"), tr(L"Împiedică mutarea accidentală a widget-urilor."), g_set.locked,
         [] { g_set.locked = !g_set.locked; saveSettings(); });
+    row(tr(L"Clic prin widget-uri"), tr(L"Clicurile ajung la ce e dedesubt; widget-urile nu se mai pot muta. Se oprește din meniul de lângă ceas."),
+        g_set.clickThrough, [] { g_set.clickThrough = !g_set.clickThrough; saveSettings(); widgetsApply(); });
+    row(tr(L"Scurtătura Ctrl+Alt+W"), hotkeyOk ? tr(L"Ascunde sau arată widget-urile oricând, de oriunde.")
+                                               : tr(L"Ctrl+Alt+W e folosită deja de alt program."),
+        g_set.hotkey, [] { g_set.hotkey = !g_set.hotkey; saveSettings(); hotkeyApply(); });
     g.text(tr(L"Opacitate"), x + PAD, yy, 200, BH, T::fsBody, 600, C(T::text));
     bx = x + PAD + lx;
     for (int o : {100, 90, 80, 70, 60}) {

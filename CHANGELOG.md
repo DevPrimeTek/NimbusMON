@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0
+
+- Ctrl+Alt+W hides or shows the desktop widgets from anywhere, without changing the chosen style (also in the tray menu). It can be turned off in Settings; if another program already uses the shortcut, Settings says so.
+- "Click through widgets": clicks go to whatever is underneath, so the widgets can sit over a game or a video. Turn it on from Settings, the tray menu or the widget's right-click menu; turn it off from Settings or the tray menu.
+
 ## 1.7.0
 
 - "Save report" on the System tab: one HTML file (no scripts, nothing external, prints cleanly) for a technician or a forum, in the app's language. It has a summary (current alerts, unexpected shutdowns in the last 30 days, disk problems, uptime), the system and its parts, RAM modules, the graphics card, disks with health, temperature and power-on hours, partitions, average and maximum load, temperatures and power over the last 24 hours, restarts and errors, and the last gaming sessions. It contains the PC name, but no user name, serial numbers or network addresses. You choose where to save it, then it opens in the browser.
@@ -36,7 +41,6 @@ Candidates for the next versions, most useful first. Nothing here is promised; t
 
 - Network traffic per process in the Processes tab.
 - Real CPU temperature without LibreHardwareMonitor on ASUS laptops (through the same interface as the fans); hard on other brands without a driver.
-- Keyboard shortcut that shows or hides the widgets, and a click-through mode for widgets.
 
 ## 1.3.0
 

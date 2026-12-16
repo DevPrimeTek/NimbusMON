@@ -438,6 +438,12 @@ const Tr TABLE[] = {
 {L"Raportul nu s-a putut salva acolo.", L"The report couldn't be saved there.", L"Не удалось сохранить отчёт туда."},
 {L"Raport", L"Report", L"Отчёт"},
 {L"Salvează raport", L"Save report", L"Сохранить отчёт"},
+{L"Clic prin widget-uri", L"Click through widgets", L"Клики сквозь виджеты"},
+{L"Clicurile ajung la ce e dedesubt; widget-urile nu se mai pot muta. Se oprește din meniul de lângă ceas.", L"Clicks go to whatever is underneath; the widgets can't be moved. Turn it off from the menu next to the clock.", L"Клики проходят к тому, что под виджетами; их нельзя перемещать. Отключается в меню возле часов."},
+{L"Scurtătura Ctrl+Alt+W", L"Ctrl+Alt+W shortcut", L"Сочетание Ctrl+Alt+W"},
+{L"Ascunde sau arată widget-urile oricând, de oriunde.", L"Hide or show the widgets anytime, from anywhere.", L"Скрыть или показать виджеты в любой момент."},
+{L"Ctrl+Alt+W e folosită deja de alt program.", L"Ctrl+Alt+W is already used by another program.", L"Ctrl+Alt+W уже занято другой программой."},
+{L"Ascunde widget-urile acum", L"Hide widgets now", L"Скрыть виджеты сейчас"},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

@@ -16,7 +16,7 @@ NOTIFYICONDATAW nid{};
 HICON appIcon = nullptr, appIconBig = nullptr;
 wstring iniPath;
 const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-enum { TM_OPEN = 1, TM_SETTINGS, TM_COMPACT, TM_BARCARD, TM_BARMINI, TM_SEPARATE, TM_HIDE, TM_EXIT, TM_LANG0 };
+enum { TM_OPEN = 1, TM_SETTINGS, TM_COMPACT, TM_BARCARD, TM_BARMINI, TM_SEPARATE, TM_HIDE, TM_CLICK, TM_TOGGLE, TM_EXIT, TM_LANG0 };
 
 wstring exePath() { wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); return p; }
 
@@ -158,6 +158,10 @@ void trayMenu() {
     AppendMenuW(m, chk(WM_SEPARATE), TM_SEPARATE, tr(L"Widget-uri separate"));
     AppendMenuW(m, chk(WM_OFF), TM_HIDE, tr(L"Fără widget-uri"));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    UINT wOn = g_set.widgetMode == WM_OFF ? MF_GRAYED : 0;
+    AppendMenuW(m, MF_STRING | wOn | (widgetsHidden ? MF_CHECKED : 0), TM_TOGGLE, (wstring(tr(L"Ascunde widget-urile acum")) + L"\tCtrl+Alt+W").c_str());
+    AppendMenuW(m, MF_STRING | wOn | (g_set.clickThrough ? MF_CHECKED : 0), TM_CLICK, tr(L"Clic prin widget-uri"));
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     HMENU lm = CreatePopupMenu();
     for (int l = 0; l < LANG_COUNT; l++) AppendMenuW(lm, MF_STRING | (g_lang == l ? MF_CHECKED : 0), TM_LANG0 + l, LANG_NAMES[l]);
     AppendMenuW(m, MF_POPUP, (UINT_PTR)lm, tr(L"Limbă"));
@@ -173,6 +177,8 @@ void trayMenu() {
         case TM_BARMINI: setMode(WM_BAR_MINI); break;
         case TM_SEPARATE: setMode(WM_SEPARATE); break;
         case TM_HIDE: setMode(WM_OFF); break;
+        case TM_TOGGLE: widgetsToggle(); break;
+        case TM_CLICK: g_set.clickThrough = !g_set.clickThrough; saveSettings(); widgetsApply(); break;
         case TM_EXIT: quitApp(); break;
     }
 }
@@ -208,6 +214,9 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             notifyCheck();
             return 0;
         }
+        case WM_HOTKEY:
+            if (wp == 1) widgetsToggle();
+            return 0;
         case WM_APP_GAME:  // rezumatul sesiunii de joc abia incheiate
             if (g_set.notify) {
                 GameSession s;
@@ -272,6 +281,8 @@ void loadSettings() {
     g_set.theme = std::clamp(I(L"theme", TH_DARK), 0, 2);
     g_set.topmost = I(L"topmost", 0) != 0;
     g_set.locked = I(L"locked", 0) != 0;
+    g_set.clickThrough = I(L"clickThrough", 0) != 0;
+    g_set.hotkey = I(L"hotkey", 1) != 0;
     g_set.opacity = std::clamp(I(L"opacity", 100), 30, 100);
     g_set.bgOpacity = std::clamp(I(L"bgOpacity", 70), 0, 100);
     g_set.lang = std::clamp(I(L"lang", -1), -1, LANG_COUNT - 1);
@@ -299,6 +310,8 @@ void saveSettings() {
     W(L"app", L"theme", g_set.theme);
     W(L"app", L"topmost", g_set.topmost);
     W(L"app", L"locked", g_set.locked);
+    W(L"app", L"clickThrough", g_set.clickThrough);
+    W(L"app", L"hotkey", g_set.hotkey);
     W(L"app", L"opacity", g_set.opacity);
     W(L"app", L"bgOpacity", g_set.bgOpacity);
     if (g_set.lang >= 0) W(L"app", L"lang", g_set.lang);
@@ -380,6 +393,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
     ChangeWindowMessageFilterEx(g_host, quitMsg, MSGFLT_ALLOW, nullptr);
     ChangeWindowMessageFilterEx(g_host, taskbarCreated, MSGFLT_ALLOW, nullptr);
     addTray();
+    hotkeyApply();
 
     g_sens.notify = g_host;
     if (!iniPath.empty()) {
@@ -399,4 +413,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
     g_sens.stop();
     Shell_NotifyIconW(NIM_DELETE, &nid);
     return 0;
+}
+
+// scurtatura globala Ctrl+Alt+W (ascunde / arata widget-urile)
+bool hotkeyOk = true;
+void hotkeyApply() {
+    UnregisterHotKey(g_host, 1);
+    hotkeyOk = !g_set.hotkey || RegisterHotKey(g_host, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'W');
 }

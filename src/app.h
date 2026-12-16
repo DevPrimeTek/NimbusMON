@@ -18,6 +18,8 @@ struct Settings {
     bool sep[W_COUNT] = {false, true, true, true, true, true, true, false};
     bool topmost = false;
     bool locked = false;
+    bool clickThrough = false;  // clicurile trec prin widget-uri (nu se pot muta sau apasa)
+    bool hotkey = true;         // Ctrl+Alt+W ascunde / arata widget-urile
     int opacity = 100;   // % (tot widget-ul)
     int bgOpacity = 70;  // % doar fundalul widget-urilor (textul ramane opac)
     int lang = -1;       // 0 romana, 1 engleza, 2 rusa (-1 = dupa limba Windows)
@@ -54,6 +56,10 @@ enum { TAB_SETTINGS = 7 };
 
 // widgets.cpp
 void widgetsApply();
+extern bool widgetsHidden;  // ascunse temporar cu Ctrl+Alt+W
+void widgetsToggle();
+extern bool hotkeyOk;       // false = Ctrl+Alt+W e folosita deja de alt program
+void hotkeyApply();
 void widgetsUpdate();
 void widgetsDestroy();
 void widgetMenu(HWND owner, POINT pt);
