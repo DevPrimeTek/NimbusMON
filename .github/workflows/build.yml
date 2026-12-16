@@ -14,7 +14,14 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      # Repository-ul folosește formatul SHA-256, pe care actions/checkout nu îl suportă încă.
+      - name: Checkout (SHA-256)
+        shell: pwsh
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
 
       - name: Build app + installer
         shell: pwsh
