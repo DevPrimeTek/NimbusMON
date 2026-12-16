@@ -5,6 +5,7 @@
 #include "sensors.h"
 #include <shellapi.h>
 #include <shlobj.h>
+#include <map>
 
 Settings g_set;
 HINSTANCE g_inst;
@@ -79,6 +80,69 @@ void updateTray() {
     Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
 
+// ------------------------------------------------------------------ notificari Windows
+// O problema trebuie sa dureze `hold` ms ca sa genereze o notificare (temperaturile sar scurt in sus);
+// se anunta o singura data si se rearmeaza abia dupa ce a disparut 2 minute.
+struct NState { uint64_t since = 0, clearSince = 0; bool sent = false; };
+std::map<wstring, NState> nstate;
+uint64_t lastNotify = 0;
+
+void showNotification(const wstring& title, const wstring& text) {
+    nid.uFlags = NIF_INFO;
+    wcsncpy_s(nid.szInfoTitle, title.c_str(), _TRUNCATE);
+    wcsncpy_s(nid.szInfo, text.c_str(), _TRUNCATE);
+    nid.dwInfoFlags = NIIF_WARNING | NIIF_RESPECT_QUIET_TIME;
+    Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
+void notifyCheck() {
+    if (!g_set.notify) return;
+    uint64_t now = GetTickCount64();
+    if (now - g_sens.startedTick < 30000) return;  // la pornire valorile inca se aseaza
+    struct Act { wstring key; uint64_t hold; wstring title, text; };
+    std::vector<Act> act;
+    {
+        Sensors::Shared s(g_sens);
+        auto& L = g_sens.live;
+        float thr = (float)g_set.notifyTemp;
+        if (L.tempSrc && !std::isnan(L.cpuTemp) && L.cpuTemp >= thr)
+            act.push_back({L"cpuT", 10000, tr(L"Procesorul e fierbinte"), F(tr(L"CPU la %.0f °C (pragul tău: %d °C). Verifică ce rulează și dacă ventilatoarele merg."), L.cpuTemp, g_set.notifyTemp)});
+        if (L.gpu.ok && !std::isnan(L.gpu.temp) && L.gpu.temp >= thr)
+            act.push_back({L"gpuT", 10000, tr(L"Placa video e fierbinte"), F(tr(L"GPU la %.0f °C (pragul tău: %d °C). Verifică aerisirea și ventilatoarele."), L.gpu.temp, g_set.notifyTemp)});
+        for (auto& p : g_sens.parts) {
+            if (!p.total) continue;
+            float pct = 100.f * (p.total - p.free) / p.total;
+            if (pct >= 95) act.push_back({L"part" + p.root, 0, tr(L"Disc aproape plin"),
+                                          F(tr(L"Partiția %s e plină %.0f%% (liber %s)."), p.root.c_str(), pct, fmtBytes((double)p.free).c_str())});
+        }
+        for (auto& d : g_sens.disks)
+            if (d.critWarn > 0) act.push_back({L"smart" + d.model, 0, tr(L"Disc cu probleme"),
+                                               F(tr(L"%s raportează o problemă critică (S.M.A.R.T.). Fă o copie de siguranță a datelor."), d.model.c_str())});
+        auto& b = L.bat;
+        if (b.present && !b.ac && !std::isnan(b.pct) && b.pct <= 10)
+            act.push_back({L"bat", 0, tr(L"Baterie descărcată"), F(tr(L"Mai ai %.0f%%. Conectează încărcătorul."), b.pct)});
+    }
+    for (auto& a : act) nstate[a.key];  // creeaza starea pentru problemele noi
+    for (auto& [key, st] : nstate) {
+        const Act* a = nullptr;
+        for (auto& x : act) if (x.key == key) { a = &x; break; }
+        if (a) {
+            if (!st.since) st.since = now;
+            st.clearSince = 0;
+            if (!st.sent && now - st.since >= a->hold && now - lastNotify >= 15000) {
+                showNotification(a->title, a->text);
+                st.sent = true; lastNotify = now;
+            }
+        } else {
+            st.since = 0;
+            if (st.sent) {
+                if (!st.clearSince) st.clearSince = now;
+                else if (now - st.clearSince >= 120000) { st.sent = false; st.clearSince = 0; }
+            }
+        }
+    }
+}
+
 void setMode(int m) { g_set.widgetMode = m; saveSettings(); widgetsApply(); }
 
 void trayMenu() {
@@ -141,11 +205,12 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             widgetsUpdate();
             mainOnTick();
             if (++n % 2 == 0) updateTray();
+            notifyCheck();
             return 0;
         }
         case WM_APP_TRAY:
             switch (LOWORD(lp)) {
-                case WM_LBUTTONUP: case NIN_SELECT: case NIN_KEYSELECT: showMain(); break;
+                case WM_LBUTTONUP: case NIN_SELECT: case NIN_KEYSELECT: case NIN_BALLOONUSERCLICK: showMain(); break;
                 case WM_RBUTTONUP: case WM_CONTEXTMENU: trayMenu(); break;
             }
             return 0;
@@ -201,6 +266,8 @@ void loadSettings() {
     langSet(g_set.lang);
     Gfx::setLocale(langLocale());
     g_set.interval = std::clamp(I(L"interval", 1000), 500, 10000);
+    g_set.notify = I(L"notify", 1) != 0;
+    g_set.notifyTemp = std::clamp(I(L"notifyTemp", 90), 70, 100);
     int lim = I(L"gpuLimitW", 0);
     if (lim > 0) g_sens.gpuLimitW = (float)lim;
     int wpp = I(L"gpuWPerPct1000", 0);
@@ -224,6 +291,8 @@ void saveSettings() {
     W(L"app", L"bgOpacity", g_set.bgOpacity);
     if (g_set.lang >= 0) W(L"app", L"lang", g_set.lang);
     W(L"app", L"interval", g_set.interval);
+    W(L"app", L"notify", g_set.notify);
+    W(L"app", L"notifyTemp", g_set.notifyTemp);
     float lim = g_sens.gpuLimitW;
     if (!std::isnan(lim)) W(L"app", L"gpuLimitW", (int)lim);
     float wpp = g_sens.gpuWPerPct;

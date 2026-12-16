@@ -1,8 +1,11 @@
 # Changelog
 
-## Next release (planned)
+## Next release
 
-- Desktop strips: fixed drives first, so a USB stick never pushes a disk out of the four slots, plus a "+N" hint when more partitions exist.
+- Battery (laptops): charge level, charging or discharging power in W and time left on the Overview, in the sidebar, and battery health (current vs. factory capacity) and charge cycles on the System tab. Low battery shows as an alert.
+- Windows notifications for problems: CPU or GPU above a temperature you choose (80-95 °C) for 10 seconds, a partition over 95% full, a disk reporting a critical S.M.A.R.T. problem, battery under 10%. Each problem is announced once and only again after it has cleared. Can be turned off in Settings.
+- "Why is my PC slow?" on the Overview: checks the processor, memory, disk activity, free space on the Windows drive, temperatures and throttling, the graphics card, disk health, time since the last restart and the battery, using the last minute of data, and says what to do for each.
+- Desktop strips: internal drives first, so a USB stick or external USB disk never pushes a disk out of the four slots, plus a "+N" hint when more partitions exist. The same order is used everywhere disks are listed.
 - Desktop strips: a disk that cannot be read shows "—" instead of "0%".
 - Compact strip: shorter RAM used/total on machines with very large memory.
 

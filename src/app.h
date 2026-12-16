@@ -22,6 +22,8 @@ struct Settings {
     int bgOpacity = 70;  // % doar fundalul widget-urilor (textul ramane opac)
     int lang = -1;       // 0 romana, 1 engleza, 2 rusa (-1 = dupa limba Windows)
     int interval = 1000; // ms
+    bool notify = true;  // notificari Windows la probleme
+    int notifyTemp = 90; // pragul de temperatura CPU/GPU pentru notificari (°C)
     int wx[W_COUNT], wy[W_COUNT];
     Settings() { for (int i = 0; i < W_COUNT; i++) wx[i] = wy[i] = INT_MIN; }
 };
@@ -38,6 +40,7 @@ void setAutostart(bool on);
 void showMain(int tab = -1);
 void quitApp();
 void relaunchAdmin();
+void notifyCheck();       // notificari Windows la probleme (apelata la fiecare actualizare)
 void setLanguage(int l);  // schimba limba interfetei (salveaza si redeseneaza)
 void applyTheme();   // recalculeaza paleta (inclusiv "ca Windows") si redeseneaza tot
 HICON appIconHandle();

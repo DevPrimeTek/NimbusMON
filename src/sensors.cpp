@@ -11,6 +11,9 @@
 #include <winternl.h>
 #include <d3dkmthk.h>
 #include <wbemidl.h>
+#include <winioctl.h>
+#include <setupapi.h>
+#include <batclass.h>
 
 Sensors g_sens;
 
@@ -316,6 +319,72 @@ struct AsusFans {
     }
 } asusFans;
 
+// =================================================================== baterie
+// GetSystemPowerStatus da procentul si sursa; driverul bateriei (IOCTL_BATTERY_*) da consumul in W,
+// capacitatea de fabrica si cea de acum (uzura) si ciclurile. Fara drepturi de administrator.
+struct Battery {
+    HANDLE h = INVALID_HANDLE_VALUE;
+    ULONG tag = 0;
+    bool searched = false;
+    float designWh = NAN, fullWh = NAN; int cycles = -1;
+
+    bool open() {
+        if (h != INVALID_HANDLE_VALUE) return true;
+        if (searched) return false;
+        searched = true;
+        static const GUID batGuid = {0x72631e54, 0x78a4, 0x11d0, {0xbc, 0xf7, 0x00, 0xaa, 0x00, 0xb7, 0xb3, 0x2a}};  // GUID_DEVICE_BATTERY
+        HDEVINFO di = SetupDiGetClassDevsW(&batGuid, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
+        if (di == INVALID_HANDLE_VALUE) return false;
+        SP_DEVICE_INTERFACE_DATA did{sizeof did};
+        if (SetupDiEnumDeviceInterfaces(di, nullptr, &batGuid, 0, &did)) {
+            DWORD need = 0;
+            SetupDiGetDeviceInterfaceDetailW(di, &did, nullptr, 0, &need, nullptr);
+            std::vector<BYTE> buf(need + sizeof(WCHAR));
+            auto* det = (SP_DEVICE_INTERFACE_DETAIL_DATA_W*)buf.data();
+            det->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
+            if (need && SetupDiGetDeviceInterfaceDetailW(di, &did, det, need, nullptr, nullptr))
+                h = CreateFileW(det->DevicePath, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+        }
+        SetupDiDestroyDeviceInfoList(di);
+        if (h == INVALID_HANDLE_VALUE) return false;
+        DWORD wait = 0, ret = 0;
+        if (!DeviceIoControl(h, IOCTL_BATTERY_QUERY_TAG, &wait, sizeof wait, &tag, sizeof tag, &ret, nullptr) || !tag) { close(); return false; }
+        return true;
+    }
+    void close() { if (h != INVALID_HANDLE_VALUE) CloseHandle(h); h = INVALID_HANDLE_VALUE; tag = 0; }
+    void readInfo() {  // capacitati: se schimba rar, citite la ~1 min; tot aici se reincearca deschiderea
+        if (h == INVALID_HANDLE_VALUE) searched = false;
+        if (!open()) return;
+        BATTERY_QUERY_INFORMATION q{}; q.BatteryTag = tag; q.InformationLevel = BatteryInformation;
+        BATTERY_INFORMATION bi{}; DWORD ret = 0;
+        if (!DeviceIoControl(h, IOCTL_BATTERY_QUERY_INFORMATION, &q, sizeof q, &bi, sizeof bi, &ret, nullptr)) { close(); return; }
+        if (!(bi.Capabilities & BATTERY_CAPACITY_RELATIVE) && bi.DesignedCapacity && bi.FullChargedCapacity) {
+            designWh = bi.DesignedCapacity / 1000.f; fullWh = bi.FullChargedCapacity / 1000.f;
+        }
+        cycles = bi.CycleCount ? (int)bi.CycleCount : -1;
+    }
+    void read(BatteryInfo& b, bool slow) {
+        b = BatteryInfo{};
+        SYSTEM_POWER_STATUS ps{};
+        if (!GetSystemPowerStatus(&ps) || ps.BatteryFlag == 128 || ps.BatteryFlag == 255) return;  // fara baterie
+        b.present = true;
+        b.ac = ps.ACLineStatus == 1;
+        b.charging = (ps.BatteryFlag & 8) != 0;
+        if (ps.BatteryLifePercent <= 100) b.pct = ps.BatteryLifePercent;
+        if (ps.BatteryLifeTime != (DWORD)-1 && !b.ac) b.minutesLeft = (int)(ps.BatteryLifeTime / 60);
+        if (slow || !searched) readInfo();  // prima data imediat, apoi la ~1 min
+        b.designWh = designWh; b.fullWh = fullWh; b.cycles = cycles;
+        if (open()) {
+            BATTERY_WAIT_STATUS ws{}; ws.BatteryTag = tag;
+            BATTERY_STATUS st{}; DWORD ret = 0;
+            if (DeviceIoControl(h, IOCTL_BATTERY_QUERY_STATUS, &ws, sizeof ws, &st, sizeof st, &ret, nullptr)) {
+                if (st.Rate != (LONG)BATTERY_UNKNOWN_RATE && !((st.PowerState & BATTERY_POWER_ON_LINE) && st.Rate == 0)) b.rateW = st.Rate / 1000.f;
+                if (st.PowerState & BATTERY_CHARGING) b.charging = true;
+            } else close();
+        }
+    }
+} battery;
+
 // =================================================================== PDH
 struct Pdh {
     PDH_HQUERY q = nullptr;
@@ -555,6 +624,18 @@ float lhmCpuTemp(const std::vector<LhmRow>& rows) {
     return NAN;
 }
 
+// discurile USB externe apar ca DRIVE_FIXED: le recunoastem dupa magistrala
+bool isUsbVolume(wchar_t letter) {
+    wchar_t dev[8] = {L'\\', L'\\', L'.', L'\\', letter, L':', 0};
+    HANDLE h = CreateFileW(dev, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    STORAGE_PROPERTY_QUERY q{}; q.PropertyId = StorageDeviceProperty; q.QueryType = PropertyStandardQuery;
+    BYTE buf[512] = {}; DWORD ret = 0;
+    bool usb = DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, &q, sizeof q, buf, sizeof buf, &ret, nullptr) && ret >= sizeof(STORAGE_DEVICE_DESCRIPTOR) &&
+               ((STORAGE_DEVICE_DESCRIPTOR*)buf)->BusType == BusTypeUsb;
+    CloseHandle(h);
+    return usb;
+}
 void readPartitions(std::vector<Partition>& out) {
     out.clear();
     DWORD mask = GetLogicalDrives();
@@ -563,7 +644,7 @@ void readPartitions(std::vector<Partition>& out) {
         wchar_t root[4] = {wchar_t(L'A' + i), L':', L'\\', 0};
         UINT t = GetDriveTypeW(root);
         if (t != DRIVE_FIXED && t != DRIVE_REMOVABLE) continue;
-        Partition p; p.root = root;
+        Partition p; p.root = root; p.removable = t == DRIVE_REMOVABLE || isUsbVolume(root[0]);
         wchar_t label[64] = {}, fs[32] = {};
         if (!GetVolumeInformationW(root, label, 64, nullptr, nullptr, nullptr, fs, 32)) continue;
         p.label = label; p.fs = fs;
@@ -571,6 +652,8 @@ void readPartitions(std::vector<Partition>& out) {
         if (GetDiskFreeSpaceExW(root, nullptr, &tot, &fr)) { p.total = tot.QuadPart; p.free = fr.QuadPart; }
         out.push_back(p);
     }
+    // discurile interne primele (in ordinea literelor), apoi cele USB: un stick nu impinge un disc din benzi
+    std::stable_sort(out.begin(), out.end(), [](const Partition& a, const Partition& b) { return !a.removable && b.removable; });
 }
 }  // namespace
 
@@ -696,6 +779,7 @@ void Sensors::loop() {
             float g = asusFans.rpm(AsusFans::GPU_FAN);
             if (!std::isnan(g) && L.gpu.ok) { L.gpu.fanRpm = g; L.gpu.fanKnown = true; }
         }
+        battery.read(L.bat, tick % 30 == 0);
 
         // LibreHardwareMonitor: la 2 s cand e disponibil, altfel reincearca la 20 s
         bool lhmNow = false;
@@ -749,6 +833,9 @@ void Sensors::issues(std::vector<wstring>& crit, std::vector<wstring>& warn) {
         if (v >= c) crit.push_back(msg); else if (v >= w) warn.push_back(msg);
     };
     if (live.tempSrc == 2) add(live.cpuTemp, 80, 90, F(tr(L"Temperatură CPU %.0f °C"), live.cpuTemp));
+    const BatteryInfo& b = live.bat;
+    if (b.present && !b.ac && !std::isnan(b.pct) && b.pct <= 20)
+        (b.pct <= 10 ? crit : warn).push_back(F(tr(L"Baterie descărcată: %.0f%%"), b.pct));
     const GpuInfo& g = live.gpu;
     if (g.ok) {
         add(g.temp, 80, 87, F(tr(L"Temperatură GPU %.0f °C"), g.temp));

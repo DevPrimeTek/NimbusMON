@@ -12,7 +12,16 @@ struct GpuInfo {
     unsigned long long throttle = 0;
 };
 
-struct Partition { wstring root, label, fs; uint64_t total = 0, free = 0; };
+// bateria (laptopuri); present = false pe desktop
+struct BatteryInfo {
+    bool present = false, ac = false, charging = false;
+    float pct = NAN, rateW = NAN;          // rateW: + se incarca, - se descarca
+    float designWh = NAN, fullWh = NAN;    // capacitatea de fabrica / cea de acum (uzura)
+    int minutesLeft = -1, cycles = -1;
+    float health() const { return designWh > 0 && fullWh > 0 ? std::min(100.f, 100.f * fullWh / designWh) : NAN; }
+};
+
+struct Partition { wstring root, label, fs; uint64_t total = 0, free = 0; bool removable = false; };  // removable = stick sau disc USB
 
 struct DiskHealth {
     int index = 0;
@@ -44,6 +53,7 @@ struct Live {
     double diskRTot = 0, diskWTot = 0;
     uint64_t netRxTot = 0, netTxTot = 0;
     float cpuFanRpm = NAN;  // ventilator procesor (laptopuri ASUS)
+    BatteryInfo bat;
     float cpuTemp = NAN, acpiTemp = NAN; int tempSrc = 0;  // 0 nimic, 1 ACPI, 2 LibreHardwareMonitor
     GpuInfo gpu;
     DWORD procs = 0, threads = 0;
