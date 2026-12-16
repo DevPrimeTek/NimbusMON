@@ -1,0 +1,104 @@
+#pragma once
+#include "common.h"
+
+struct GpuInfo {
+    bool ok = false, detailed = false, powerEst = false;  // powerEst = W estimati din procentul driverului  // detailed = date NVML (doar cat e deschisa fereastra principala)
+    float fanRpm = NAN, powerPct = NAN;
+    wstring name, driver;
+    float temp = NAN, util = NAN, memUtil = NAN, memUsedMB = NAN, memTotalMB = NAN;
+    float powerW = NAN, powerLimitW = NAN, fan = NAN, clockGr = NAN, clockGrMax = NAN, clockMem = NAN;
+    int pstate = -1, pcieGen = 0, pcieWidth = 0;
+    unsigned long long throttle = 0;
+};
+
+struct Partition { wstring root, label, fs; uint64_t total = 0, free = 0; };
+
+struct DiskHealth {
+    int index = 0;
+    wstring model, bus;
+    bool ssd = false, nvme = false, healthRead = false;
+    uint64_t size = 0;
+    float temp = NAN;
+    int wear = -1, spare = -1, critWarn = -1;
+    int64_t hours = -1, mediaErrors = -1, powerCycles = -1, unsafeShutdowns = -1;
+    double readTB = -1, writtenTB = -1;
+};
+
+struct ProcRow { DWORD pid; wstring name; float cpu; uint64_t mem; DWORD threads; };
+struct LhmRow { wstring hw, group, name, value, mn, mx; };
+struct RamModule { wstring slot, maker, part; uint32_t mb = 0, speed = 0, cfgSpeed = 0; };
+
+struct StartupItem {
+    wstring name, cmd, where;
+    HKEY root = nullptr; wstring approvedKey; bool enabled = true; bool canToggle = false;
+};
+
+struct SysInfo {
+    wstring pc, maker, model, os, build, installDate, board, bios, cpu, gpus;
+    int cores = 0, threads = 0, baseMHz = 0;
+    uint32_t l2KB = 0, l3KB = 0;
+    std::vector<RamModule> ram;
+};
+
+struct Live {
+    float cpu = 0, freq = NAN, baseFreq = 0;
+    std::vector<float> cores;
+    uint64_t memTotal = 0, memAvail = 0, commit = 0, commitLimit = 0;
+    float diskR = 0, diskW = 0, netRx = 0, netTx = 0, diskAct = NAN;
+    double diskRTot = 0, diskWTot = 0;
+    uint64_t netRxTot = 0, netTxTot = 0;
+    float cpuTemp = NAN, acpiTemp = NAN; int tempSrc = 0;  // 0 nimic, 1 ACPI, 2 LibreHardwareMonitor
+    GpuInfo gpu;
+    DWORD procs = 0, threads = 0;
+    uint64_t uptimeSec = 0;
+    float memPct() const { return memTotal ? 100.f * (memTotal - memAvail) / memTotal : 0; }
+};
+
+enum HistId { H_CPU, H_RAM, H_GPU, H_GPUT, H_CPUT, H_GPUW, H_VRAM, H_DR, H_DW, H_RX, H_TX, H_FREQ, H_GMEM, H_DACT, H_COUNT };
+
+class Sensors {
+public:
+    SRWLOCK lk = SRWLOCK_INIT;
+    Live live;
+    Ring hist[H_COUNT];
+    Stat stat[H_COUNT];
+    std::vector<Partition> parts;
+    std::vector<DiskHealth> disks;
+    std::vector<ProcRow> procs;
+    std::vector<LhmRow> lhm;
+    std::vector<StartupItem> startup;
+    SysInfo sys;
+    bool sysReady = false, disksReady = false, lhmOk = false;
+    uint64_t startedTick = GetTickCount64();
+
+    std::atomic<bool> wantProcs{false};
+    std::atomic<bool> wantDetail{false};  // fereastra principala deschisa -> incarca NVML
+    std::atomic<float> gpuLimitW{NAN};    // limita de consum memorata din NVML
+    std::atomic<float> gpuWPerPct{NAN};   // calibrare: wati per procent de putere raportat de driver
+    std::atomic<int> intervalMs{1000};
+    HWND notify = nullptr;
+
+    void start();
+    void stop();
+    void requestSlow() { slowReq = true; }
+    void issues(std::vector<wstring>& crit, std::vector<wstring>& warn);  // apelantul tine lock-ul
+
+    struct Shared { Sensors* s; Shared(Sensors& x) : s(&x) { AcquireSRWLockShared(&x.lk); } ~Shared() { ReleaseSRWLockShared(&s->lk); } };
+
+private:
+    HANDLE thread = nullptr, stopEvt = nullptr;
+    std::atomic<bool> slowReq{true};
+    static DWORD WINAPI run(void* p);
+    void loop();
+};
+
+extern Sensors g_sens;
+
+int nvmlHelperMain(DWORD parentPid);
+
+// hwinfo.cpp
+SysInfo readSysInfo();
+std::vector<DiskHealth> readDisks();
+std::vector<StartupItem> readStartup();
+bool setStartupEnabled(const StartupItem& it, bool on);
+const wchar_t* throttleText(unsigned long long code, wstring& out);

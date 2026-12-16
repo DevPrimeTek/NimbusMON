@@ -1,0 +1,17 @@
+# rezultate de compilare
+build/
+dist/
+*.obj
+*.res
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.exe
+*.manifest
+# editoare / sistem
+.vs/
+.vscode/
+*.user
+Thumbs.db
+desktop.ini

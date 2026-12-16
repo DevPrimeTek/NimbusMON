@@ -1,0 +1,13 @@
+# Changelog
+
+## 1.0.0
+
+First public release.
+
+- Live monitoring: CPU (per-thread load, clocks, temperature), RAM, NVIDIA GPU (load, temperature, power, fan, VRAM, clocks, throttling), disks (S.M.A.R.T./NVMe health, wear, power-on hours), network, processes.
+- Desktop widgets that work without the main window: vertical panel, card strip, compact strip, separate widgets; adjustable background transparency.
+- Optimization tools: power plans, temp-file and Recycle Bin cleanup, DNS flush, SSD TRIM, Windows component cleanup, SFC/DISM, Explorer restart, startup programs.
+- Dark, light and "like Windows" themes; Romanian, English and Russian interface.
+- Lightweight native C++ / Direct2D app (~0.6 MB): about 18 MB RAM with only the widget running.
+- Per-user installer (no administrator rights needed) and portable ZIP.
+- About page (Settings › About NimbusMON): version, author, license and project links.

@@ -1,0 +1,317 @@
+// Punct de intrare: instanta unica, fereastra-gazda ascunsa, iconita in tray, setari, tema.
+#include "app.h"
+#include "gfx.h"
+#include "lang.h"
+#include "sensors.h"
+#include "actions.h"
+#include <shellapi.h>
+#include <shlobj.h>
+
+Settings g_set;
+HINSTANCE g_inst;
+HWND g_host = nullptr;
+
+namespace {
+NOTIFYICONDATAW nid{};
+HICON appIcon = nullptr, appIconBig = nullptr;
+wstring iniPath;
+const wchar_t* RUNKEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+enum { TM_OPEN = 1, TM_SETTINGS, TM_COMPACT, TM_BARCARD, TM_BARMINI, TM_SEPARATE, TM_HIDE, TM_EXIT, TM_LANG0 };
+
+wstring exePath() { wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); return p; }
+
+// iconita generata la rulare (fara fisiere de resurse): cubul NimbusMON desenat cu Direct2D
+HICON makeIcon(int size) {
+    BITMAPV5HEADER bh{}; bh.bV5Size = sizeof bh; bh.bV5Width = size; bh.bV5Height = -size; bh.bV5Planes = 1;
+    bh.bV5BitCount = 32; bh.bV5Compression = BI_BITFIELDS;
+    bh.bV5RedMask = 0x00FF0000; bh.bV5GreenMask = 0x0000FF00; bh.bV5BlueMask = 0x000000FF; bh.bV5AlphaMask = 0xFF000000;
+    void* bits = nullptr;
+    HDC sdc = GetDC(nullptr);
+    HBITMAP col = CreateDIBSection(sdc, (BITMAPINFO*)&bh, DIB_RGB_COLORS, &bits, nullptr, 0);
+    ReleaseDC(nullptr, sdc);
+    HDC dc = CreateCompatibleDC(nullptr);
+    HGDIOBJ old = SelectObject(dc, col);
+    ID2D1DCRenderTarget* rt = nullptr;
+    D2D1_RENDER_TARGET_PROPERTIES p = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+    if (SUCCEEDED(Gfx::d2d->CreateDCRenderTarget(&p, &rt))) {
+        RECT rc = {0, 0, size, size};
+        rt->BindDC(dc, &rc);
+        Gfx g; g.bind(rt);
+        bool d = T::dark; T::apply(true);
+        rt->BeginDraw();
+        rt->Clear(D2D1::ColorF(0, 0, 0, 0));
+        // patrat inchis la culoare (vizibil pe bare luminoase si intunecate) cu "N"-ul alb si pulsul turcoaz
+        g.fill(0, 0, (float)size, (float)size, C(0x050E1E), size * 0.22f);
+        g.logo(size * 0.2f, size * 0.2f, size * 0.6f, 0xFFFFFF, true, 0x050E1E);
+        rt->EndDraw();
+        T::apply(d);
+        g.unbind(); rt->Release();
+    }
+    SelectObject(dc, old); DeleteDC(dc);
+    // CreateIconIndirect vrea alfa nepremultiplicat
+    auto* px = (uint32_t*)bits;
+    for (int i = 0; i < size * size; i++) {
+        uint32_t v = px[i], a = v >> 24;
+        if (a && a < 255) {
+            uint32_t r = std::min(255u, ((v >> 16) & 255) * 255 / a), gg = std::min(255u, ((v >> 8) & 255) * 255 / a), b = std::min(255u, (v & 255) * 255 / a);
+            px[i] = (a << 24) | (r << 16) | (gg << 8) | b;
+        }
+    }
+    HBITMAP mask = CreateBitmap(size, size, 1, 1, nullptr);
+    ICONINFO ii{TRUE, 0, 0, mask, col};
+    HICON ic = CreateIconIndirect(&ii);
+    DeleteObject(mask); DeleteObject(col);
+    return ic;
+}
+
+void updateTray() {
+    Sensors::Shared s(g_sens);
+    auto& L = g_sens.live;
+    wstring tip = F(L"%s\nCPU %.0f%%", APP_NAME, L.cpu);
+    if (L.tempSrc) tip += F(L" · %.0f°C", L.cpuTemp);
+    if (L.gpu.ok) {
+        tip += F(L"\nGPU %.0f%% · %.0f°C", L.gpu.util, L.gpu.temp);
+        if (!std::isnan(L.gpu.powerW)) tip += F(L.gpu.powerEst ? L" · ~%.0f W" : L" · %.0f W", L.gpu.powerW);
+    }
+    tip += F(L"\nRAM %.0f%%", L.memPct());
+    wcsncpy_s(nid.szTip, tip.c_str(), _TRUNCATE);
+    nid.uFlags = NIF_TIP | NIF_SHOWTIP;
+    Shell_NotifyIconW(NIM_MODIFY, &nid);
+}
+
+void setMode(int m) { g_set.widgetMode = m; saveSettings(); widgetsApply(); }
+
+void trayMenu() {
+    POINT pt; GetCursorPos(&pt);
+    HMENU m = CreatePopupMenu();
+    AppendMenuW(m, MF_STRING | MF_DEFAULT, TM_OPEN, (wstring(tr(L"Deschide ")) + APP_NAME).c_str());
+    AppendMenuW(m, MF_STRING, TM_SETTINGS, tr(L"Setări"));
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    auto chk = [](int mode) { return MF_STRING | (g_set.widgetMode == mode ? MF_CHECKED : 0); };
+    AppendMenuW(m, chk(WM_COMPACT), TM_COMPACT, tr(L"Widget: panou vertical"));
+    AppendMenuW(m, chk(WM_BAR_CARD), TM_BARCARD, tr(L"Widget: bandă cu carduri"));
+    AppendMenuW(m, chk(WM_BAR_MINI), TM_BARMINI, tr(L"Widget: bandă compactă"));
+    AppendMenuW(m, chk(WM_SEPARATE), TM_SEPARATE, tr(L"Widget-uri separate"));
+    AppendMenuW(m, chk(WM_OFF), TM_HIDE, tr(L"Fără widget-uri"));
+    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    HMENU lm = CreatePopupMenu();
+    for (int l = 0; l < LANG_COUNT; l++) AppendMenuW(lm, MF_STRING | (g_lang == l ? MF_CHECKED : 0), TM_LANG0 + l, LANG_NAMES[l]);
+    AppendMenuW(m, MF_POPUP, (UINT_PTR)lm, tr(L"Limbă"));
+    AppendMenuW(m, MF_STRING, TM_EXIT, tr(L"Ieșire"));
+    SetForegroundWindow(g_host);
+    int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, g_host, nullptr);
+    DestroyMenu(m);
+    switch (cmd) {
+        case TM_OPEN: showMain(); break;
+        case TM_SETTINGS: showMain(TAB_SETTINGS); break;
+        case TM_COMPACT: setMode(WM_COMPACT); break;
+        case TM_BARCARD: setMode(WM_BAR_CARD); break;
+        case TM_BARMINI: setMode(WM_BAR_MINI); break;
+        case TM_SEPARATE: setMode(WM_SEPARATE); break;
+        case TM_HIDE: setMode(WM_OFF); break;
+        case TM_EXIT: quitApp(); break;
+    }
+}
+
+UINT taskbarCreated = 0;
+UINT quitMsg = 0;  // trimis de instalator/dezinstalator ca aplicatia sa se inchida curat
+void addTray() {
+    nid.cbSize = sizeof nid; nid.hWnd = g_host; nid.uID = 1;
+    nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
+    nid.uCallbackMessage = WM_APP_TRAY; nid.hIcon = appIcon;
+    wcscpy_s(nid.szTip, APP_NAME);
+    Shell_NotifyIconW(NIM_ADD, &nid);
+    nid.uVersion = NOTIFYICON_VERSION_4;
+    Shell_NotifyIconW(NIM_SETVERSION, &nid);
+}
+
+bool systemIsLight() {
+    DWORD v = 0, sz = sizeof v;
+    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
+                 RRF_RT_REG_DWORD, nullptr, &v, &sz);
+    return v != 0;
+}
+
+LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
+    if (m == taskbarCreated && taskbarCreated) { addTray(); return 0; }
+    if (m == quitMsg && quitMsg) { quitApp(); return 0; }
+    switch (m) {
+        case WM_APP_TICK: {
+            static int n = 0;
+            widgetsUpdate();
+            mainOnTick();
+            if (++n % 2 == 0) updateTray();
+            return 0;
+        }
+        case WM_APP_TRAY:
+            switch (LOWORD(lp)) {
+                case WM_LBUTTONUP: case NIN_SELECT: case NIN_KEYSELECT: showMain(); break;
+                case WM_RBUTTONUP: case WM_CONTEXTMENU: trayMenu(); break;
+            }
+            return 0;
+        case WM_APP_SHOW: showMain(); return 0;
+        case WM_DISPLAYCHANGE: widgetsApply(); return 0;
+        case WM_SETTINGCHANGE:
+            if (g_set.theme == TH_SYSTEM && lp && !wcscmp((const wchar_t*)lp, L"ImmersiveColorSet")) applyTheme();
+            return 0;
+        case WM_GETICON: return (LRESULT)(wp == ICON_BIG ? appIconBig : appIcon);
+        case WM_DESTROY: PostQuitMessage(0); return 0;
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+}  // namespace
+
+HICON appIconHandle() { return appIconBig; }
+
+void setLanguage(int l) {
+    g_set.lang = l;
+    langSet(l);
+    Gfx::setLocale(langLocale());
+    saveSettings();
+    mainThemeChanged();  // redeseneaza fereastra cu noile texte
+    widgetsUpdate();
+}
+
+void applyTheme() {
+    T::apply(g_set.theme == TH_LIGHT ? false : g_set.theme == TH_DARK ? true : !systemIsLight());
+    mainThemeChanged();
+    widgetsUpdate();
+}
+
+// =================================================================== setari
+void loadSettings() {
+    wchar_t* appdata = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &appdata))) {
+        wstring dir = wstring(appdata) + L"\\" APP_NAME;
+        CreateDirectoryW(dir.c_str(), nullptr);
+        iniPath = dir + L"\\settings.ini";
+        // preia setarile versiunii anterioare (PC Monitor)
+        wstring old = wstring(appdata) + L"\\PCMonitor\\settings.ini";
+        if (GetFileAttributesW(iniPath.c_str()) == INVALID_FILE_ATTRIBUTES) CopyFileW(old.c_str(), iniPath.c_str(), TRUE);
+        CoTaskMemFree(appdata);
+    }
+    auto I = [](const wchar_t* k, int d) { return (int)GetPrivateProfileIntW(L"app", k, d, iniPath.c_str()); };
+    g_set.widgetMode = std::clamp(I(L"widgetMode", WM_COMPACT), 0, WM_MODES - 1);
+    g_set.theme = std::clamp(I(L"theme", TH_DARK), 0, 2);
+    g_set.topmost = I(L"topmost", 0) != 0;
+    g_set.locked = I(L"locked", 0) != 0;
+    g_set.opacity = std::clamp(I(L"opacity", 100), 30, 100);
+    g_set.bgOpacity = std::clamp(I(L"bgOpacity", 70), 0, 100);
+    g_set.lang = std::clamp(I(L"lang", -1), -1, LANG_COUNT - 1);
+    langSet(g_set.lang);
+    Gfx::setLocale(langLocale());
+    g_set.interval = std::clamp(I(L"interval", 1000), 500, 10000);
+    int lim = I(L"gpuLimitW", 0);
+    if (lim > 0) g_sens.gpuLimitW = (float)lim;
+    int wpp = I(L"gpuWPerPct1000", 0);
+    if (wpp > 0) g_sens.gpuWPerPct = wpp / 1000.f;
+    for (int k = 0; k < W_COUNT; k++) {
+        if (k >= W_SEP_FIRST && k < W_SEP_END) g_set.sep[k] = I(F(L"sep%d", k).c_str(), 1) != 0;
+        wchar_t buf[32];
+        GetPrivateProfileStringW(L"pos", F(L"x%d", k).c_str(), L"", buf, 32, iniPath.c_str());
+        if (*buf) g_set.wx[k] = _wtoi(buf);
+        GetPrivateProfileStringW(L"pos", F(L"y%d", k).c_str(), L"", buf, 32, iniPath.c_str());
+        if (*buf) g_set.wy[k] = _wtoi(buf);
+    }
+}
+void saveSettings() {
+    auto W = [](const wchar_t* sec, const wstring& k, int v) { WritePrivateProfileStringW(sec, k.c_str(), std::to_wstring(v).c_str(), iniPath.c_str()); };
+    W(L"app", L"widgetMode", g_set.widgetMode);
+    W(L"app", L"theme", g_set.theme);
+    W(L"app", L"topmost", g_set.topmost);
+    W(L"app", L"locked", g_set.locked);
+    W(L"app", L"opacity", g_set.opacity);
+    W(L"app", L"bgOpacity", g_set.bgOpacity);
+    if (g_set.lang >= 0) W(L"app", L"lang", g_set.lang);
+    W(L"app", L"interval", g_set.interval);
+    float lim = g_sens.gpuLimitW;
+    if (!std::isnan(lim)) W(L"app", L"gpuLimitW", (int)lim);
+    float wpp = g_sens.gpuWPerPct;
+    if (!std::isnan(wpp)) W(L"app", L"gpuWPerPct1000", (int)(wpp * 1000));
+    for (int k = 0; k < W_COUNT; k++) {
+        if (k >= W_SEP_FIRST && k < W_SEP_END) W(L"app", F(L"sep%d", k), g_set.sep[k]);
+        if (g_set.wx[k] != INT_MIN) { W(L"pos", F(L"x%d", k), g_set.wx[k]); W(L"pos", F(L"y%d", k), g_set.wy[k]); }
+    }
+}
+bool autostartEnabled() {
+    wchar_t buf[MAX_PATH * 2]; DWORD sz = sizeof buf;
+    return RegGetValueW(HKEY_CURRENT_USER, RUNKEY, APP_NAME, RRF_RT_REG_SZ, nullptr, buf, &sz) == ERROR_SUCCESS;
+}
+void setAutostart(bool on) {
+    HKEY h;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, RUNKEY, 0, KEY_SET_VALUE, &h) != ERROR_SUCCESS) return;
+    RegDeleteValueW(h, L"PCMonitor");  // intrarea veche, dinainte de redenumire
+    if (on) {
+        wstring v = L"\"" + exePath() + L"\" /tray";
+        RegSetValueExW(h, APP_NAME, 0, REG_SZ, (const BYTE*)v.c_str(), DWORD((v.size() + 1) * 2));
+    } else RegDeleteValueW(h, APP_NAME);
+    RegCloseKey(h);
+}
+
+void quitApp() {
+    saveSettings();
+    Shell_NotifyIconW(NIM_DELETE, &nid);
+    widgetsDestroy();
+    if (g_main) DestroyWindow(g_main);
+    DestroyWindow(g_host);
+}
+
+void relaunchAdmin() {
+    wstring exe = exePath();
+    SHELLEXECUTEINFOW se{sizeof se};
+    se.lpVerb = L"runas"; se.lpFile = exe.c_str(); se.lpParameters = L"/elevated"; se.nShow = SW_SHOWNORMAL;
+    if (ShellExecuteExW(&se)) quitApp();
+}
+
+// =================================================================== WinMain
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
+    g_inst = inst;
+    if (const wchar_t* nvArg = wcsstr(cmd, L"/nvml ")) return nvmlHelperMain((DWORD)_wtoi(nvArg + 6));
+    bool trayOnly = wcsstr(cmd, L"/tray") != nullptr;
+    bool elevated = wcsstr(cmd, L"/elevated") != nullptr;
+
+    HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Local\\NimbusMON.SingleInstance");
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (!elevated || WaitForSingleObject(mtx, 5000) == WAIT_TIMEOUT) {
+            HWND other = FindWindowW(L"NimbusMONHost", nullptr);
+            if (other) PostMessageW(other, WM_APP_SHOW, 0, 0);
+            return 0;
+        }
+    }
+
+    typedef BOOL(WINAPI * SetCtx)(HANDLE);
+    if (auto f = (SetCtx)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext"))
+        f((HANDLE)-4);  // PER_MONITOR_AWARE_V2
+    if (!Gfx::init()) { MessageBoxW(nullptr, tr(L"Direct2D nu este disponibil."), APP_NAME, MB_ICONERROR); return 1; }
+    loadSettings();
+    T::apply(g_set.theme == TH_LIGHT ? false : g_set.theme == TH_DARK ? true : !systemIsLight());
+    g_sens.intervalMs = g_set.interval;
+    appIcon = makeIcon(GetSystemMetrics(SM_CXSMICON) * 2);
+    appIconBig = makeIcon(GetSystemMetrics(SM_CXICON) * 2);
+    actionsInit();
+
+    WNDCLASSEXW wc{sizeof wc};
+    wc.lpfnWndProc = hostProc; wc.hInstance = inst; wc.lpszClassName = L"NimbusMONHost"; wc.hIcon = appIconBig; wc.hIconSm = appIcon;
+    RegisterClassExW(&wc);
+    g_host = CreateWindowExW(WS_EX_TOOLWINDOW, wc.lpszClassName, APP_NAME, WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, inst, nullptr);
+    taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    quitMsg = RegisterWindowMessageW(L"NimbusMON.Quit");
+    // permite mesajul si de la un instalator neelevat cand aplicatia ruleaza ca Administrator
+    ChangeWindowMessageFilterEx(g_host, quitMsg, MSGFLT_ALLOW, nullptr);
+    ChangeWindowMessageFilterEx(g_host, taskbarCreated, MSGFLT_ALLOW, nullptr);
+    addTray();
+
+    g_sens.notify = g_host;
+    g_sens.start();
+    // prima citire a partitiilor, ca widget-urile sa aiba inaltimea corecta
+    Sleep(50);
+    widgetsApply();
+    if (!trayOnly) showMain();
+
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    g_sens.stop();
+    Shell_NotifyIconW(NIM_DELETE, &nid);
+    return 0;
+}

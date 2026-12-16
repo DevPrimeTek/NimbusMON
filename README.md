@@ -1,0 +1,157 @@
+<p align="center">
+  <img src="assets/logo.png" width="96" alt="NimbusMON logo">
+</p>
+
+<h1 align="center">NimbusMON</h1>
+
+<p align="center">
+  Lightweight hardware monitor for Windows — temperatures, load, wear and desktop widgets.<br>
+  <a href="#română">Română</a> · <a href="#english">English</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/DevPrimeTek/NimbusMON/releases/latest"><b>⬇ Download</b></a> ·
+  <a href="LICENSE.md">License: PolyForm Noncommercial 1.0.0</a> ·
+  Windows 10 / 11 (x64)
+</p>
+
+![Overview](docs/screenshots/overview.png)
+
+---
+
+## English
+
+NimbusMON shows the real state of your PC in one place: CPU, RAM, GPU, disks, network and
+processes, plus one-click maintenance tools. It is a native C++ / Direct2D application of about
+0.6 MB. With only the desktop widget running, it uses about 18 MB of RAM and under 2% of one
+CPU core.
+
+### Features
+
+- **Overview:** load gauges, temperatures, GPU power, a 5-minute history, session statistics, alerts and top processes.
+- **CPU & RAM:** per-thread load, clocks (current, base and session max), cache, memory modules and committed memory.
+- **GPU (NVIDIA):** load, temperature, power vs. limit, fan RPM, VRAM, core and memory clocks, P-state, PCIe link and the throttling reason.
+- **Storage:** partitions, plus S.M.A.R.T. / NVMe health (life left, power-on hours, total written, temperature) and disk activity.
+- **Sensors:** every sensor from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), if it is running (optional).
+- **Processes:** sortable list, search, and ending a process.
+- **System:** OS, hardware and BIOS details, RAM modules, and turning startup programs on or off.
+- **Optimize:**
+  - power plans (including Ultimate Performance)
+  - cleaning temp files and emptying the Recycle Bin
+  - DNS flush and SSD TRIM
+  - Windows component cleanup, SFC, DISM
+  - Explorer restart
+- **Desktop widgets:** these keep working while the main window is closed. There are four styles: vertical panel, card strip, compact strip and separate widgets. Background transparency and position lock are adjustable, and they can stay always on top.
+- **Themes and languages:** dark, light or "like Windows" theme. Interface in Romanian, English and Russian.
+
+### Install
+
+1. Download `NimbusMON-Setup-x.y.z.exe` from [Releases](https://github.com/DevPrimeTek/NimbusMON/releases/latest).
+2. Run it and click **Install**. No administrator rights are needed. The app is installed for your user only, in `%LOCALAPPDATA%\Programs\NimbusMON`.
+3. To uninstall, go to **Windows Settings › Apps › NimbusMON › Uninstall**.
+
+Prefer no installer? Download `NimbusMON-x.y.z-portable.zip`, extract it anywhere and run `NimbusMON.exe`.
+
+> **"Windows protected your PC":** the executables are not code-signed yet, so SmartScreen may warn
+> you the first time. Click **More info → Run anyway**. Every release lists SHA-256 checksums in
+> `SHA256SUMS.txt`.
+
+**Administrator mode (optional):** click **Administrator** in the top-right corner. It is needed only
+for S.M.A.R.T. wear/hours, `Windows\Temp` cleanup, TRIM, SFC and DISM.
+
+**Silent install:** `NimbusMON-Setup-x.y.z.exe /quiet`. **Silent uninstall:**
+`"%LOCALAPPDATA%\Programs\NimbusMON\uninstall.exe" /uninstall /quiet`.
+
+### Privacy
+
+NimbusMON has no telemetry, no account, and does not update itself. Its only network connection is
+to `127.0.0.1:8085`, to read LibreHardwareMonitor if you run it on the same PC. Settings are stored
+in `%APPDATA%\NimbusMON\settings.ini`.
+
+### Build from source
+
+You need Visual Studio 2022 or the Build Tools, with the **Desktop development with C++** workload.
+
+```bat
+build.bat            :: build\NimbusMON.exe
+build.bat setup      :: also build\NimbusMON-Setup.exe
+pwsh tools/release.ps1   :: dist\ : installer, portable zip, SHA256SUMS.txt
+```
+
+GitHub Actions builds every push. Pushing a `v*` tag (for example `v1.0.0`) publishes a release
+with the installer and the portable zip. The version number lives in `src/version.h`.
+
+### License
+
+NimbusMON is **free for personal and other noncommercial use** under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md).
+
+- You may use it, study it, modify it and share it for **noncommercial purposes**, as long as you keep the license and the `Required Notice` line.
+- **Commercial use is not permitted.** This includes using it in or for a business, selling it, bundling it with paid products, or offering it as part of a paid service.
+- For a commercial license, open an issue on this repository.
+
+Copyright © 2026 DevPrimeTek by Stefan Barbu.
+
+---
+
+## Română
+
+NimbusMON îți arată starea reală a PC-ului într-un singur loc: procesor, memorie, placă video,
+discuri, rețea și procese. Are și unelte de întreținere care pornesc dintr-un clic. E o aplicație
+nativă C++ / Direct2D de aproximativ 0,6 MB. Când rulează doar widget-ul de pe desktop, consumă
+~18 MB RAM și sub 2% dintr-un nucleu de procesor.
+
+### Ce face
+
+- **Prezentare:** încărcare, temperaturi, consumul plăcii video, istoric pe 5 minute, statistici, alerte și procesele care consumă cel mai mult.
+- **CPU & RAM:** încărcarea pe fiecare fir de execuție, frecvențe, cache, module de memorie.
+- **GPU (NVIDIA):** încărcare, temperatură, consum față de limită, ventilator, VRAM, frecvențe, stare de energie, PCIe și motivul pentru care frecvența e limitată.
+- **Stocare:** partiții, sănătatea discurilor (S.M.A.R.T./NVMe: viață rămasă, ore de funcționare, date scrise) și activitatea discurilor.
+- **Senzori:** toți senzorii din LibreHardwareMonitor, dacă rulează (opțional).
+- **Procese:** listă sortabilă, căutare, închiderea unui proces.
+- **Sistem:** detalii despre Windows, componente și BIOS, plus activarea sau dezactivarea programelor de la pornire.
+- **Optimizare:**
+  - planuri de alimentare
+  - curățarea fișierelor temporare și a Coșului
+  - golirea cache-ului DNS și TRIM pentru SSD
+  - curățarea componentelor Windows, SFC, DISM
+  - repornirea Explorer
+- **Widget-uri pe desktop:** merg și cu fereastra principală închisă. Sunt patru stiluri: panou vertical, bandă cu carduri, bandă compactă și widget-uri separate. Poți regla transparența fundalului și bloca poziția, iar widget-urile pot sta mereu deasupra.
+- **Teme și limbi:** temă întunecată, luminoasă sau „ca Windows”. Interfața e în română, engleză și rusă.
+
+### Instalare
+
+1. Descarcă `NimbusMON-Setup-x.y.z.exe` din [Releases](https://github.com/DevPrimeTek/NimbusMON/releases/latest).
+2. Rulează-l și apasă **Instalează**. Nu are nevoie de drepturi de administrator. Se instalează doar pentru utilizatorul tău, în `%LOCALAPPDATA%\Programs\NimbusMON`.
+3. Pentru dezinstalare: **Setări Windows › Aplicații › NimbusMON › Dezinstalare**.
+
+Fără instalare: descarcă `NimbusMON-x.y.z-portable.zip`, dezarhivează-l unde vrei și pornește `NimbusMON.exe`.
+
+> **„Windows a protejat PC-ul”:** fișierele nu sunt încă semnate digital, așa că SmartScreen poate
+> afișa acest avertisment la prima rulare. Apasă **Mai multe informații → Rulează oricum**. Sumele
+> de control SHA-256 sunt în `SHA256SUMS.txt`, la fiecare versiune.
+
+**Modul Administrator (opțional):** apasă butonul **Administrator** din dreapta sus. E necesar doar
+pentru uzura și orele discurilor (S.M.A.R.T.), curățarea `Windows\Temp`, TRIM, SFC și DISM.
+
+### Confidențialitate
+
+NimbusMON nu are telemetrie, nu cere cont și nu se actualizează singur. Singura conexiune de rețea
+e spre `127.0.0.1:8085`, ca să citească LibreHardwareMonitor de pe același PC. Setările stau în
+`%APPDATA%\NimbusMON\settings.ini`.
+
+### Licență
+
+NimbusMON este **gratuit pentru uz personal și necomercial**, sub licența
+[PolyForm Noncommercial 1.0.0](LICENSE.md).
+
+- Îl poți folosi, studia, modifica și distribui în **scopuri necomerciale**, cu condiția să păstrezi licența și rândul `Required Notice`.
+- **Utilizarea comercială nu este permisă.** Asta include folosirea într-o firmă sau pentru o firmă, vânzarea, includerea în produse plătite sau oferirea ca parte dintr-un serviciu plătit.
+- Pentru o licență comercială, deschide un issue în acest repository.
+
+Copyright © 2026 DevPrimeTek by Stefan Barbu.
+
+<p align="center">
+  <img src="docs/screenshots/gpu.png" width="49%" alt="GPU">
+  <img src="docs/screenshots/overview-light.png" width="49%" alt="Light theme">
+</p>
