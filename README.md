@@ -22,26 +22,22 @@
 ## English
 
 NimbusMON shows the real state of your PC in one place: CPU, RAM, GPU, disks, network and
-processes, plus one-click maintenance tools. It is a native C++ / Direct2D application of about
+processes, in a clean window and in widgets on your desktop. It is a native C++ / Direct2D application of about
 0.6 MB. With only the desktop widget running, it uses about 18 MB of RAM and under 2% of one
 CPU core.
 
+Looking for cleanup and Windows optimization? Those live in **NimbusCHK**, a separate app by the same author.
+
 ### Features
 
-- **Overview:** load gauges, temperatures, GPU power, a 5-minute history, session statistics, alerts and top processes.
+- **Overview:** a welcome header, load gauges, temperatures, GPU power, a 5-minute history, session statistics, alerts and top processes.
 - **CPU & RAM:** per-thread load, clocks (current, base and session max), cache, memory modules and committed memory.
 - **GPU (NVIDIA):** load, temperature, power vs. limit, fan RPM, VRAM, core and memory clocks, P-state, PCIe link and the throttling reason.
 - **Storage:** partitions, plus S.M.A.R.T. / NVMe health (life left, power-on hours, total written, temperature) and disk activity.
 - **Sensors:** every sensor from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), if it is running (optional).
 - **Processes:** sortable list, search, and ending a process.
-- **System:** OS, hardware and BIOS details, RAM modules, and turning startup programs on or off.
-- **Optimize:**
-  - power plans (including Ultimate Performance)
-  - cleaning temp files and emptying the Recycle Bin
-  - DNS flush and SSD TRIM
-  - Windows component cleanup, SFC, DISM
-  - Explorer restart
-- **Desktop widgets:** these keep working while the main window is closed. There are four styles: vertical panel, card strip, compact strip and separate widgets. Background transparency and position lock are adjustable, and they can stay always on top.
+- **System:** OS, hardware and BIOS details, CPU cores and cache, video memory, RAM modules and quick links to Windows settings.
+- **Desktop widgets:** these keep working while the main window is closed. There are four styles: vertical panel, card strip, compact strip and separate widgets. The strips show CPU and GPU load with the temperature next to it (colored only when it gets high), RAM, every disk (up to four) and the network. Background transparency and position lock are adjustable, and they can stay always on top.
 - **Themes and languages:** dark, light or "like Windows" theme. Interface in Romanian, English and Russian.
 
 ### Install
@@ -57,7 +53,7 @@ Prefer no installer? Download `NimbusMON-x.y.z-portable.zip`, extract it anywher
 > `SHA256SUMS.txt`.
 
 **Administrator mode (optional):** click **Administrator** in the top-right corner. It is needed only
-for S.M.A.R.T. wear/hours, `Windows\Temp` cleanup, TRIM, SFC and DISM.
+for disk wear and power-on hours (S.M.A.R.T. / NVMe).
 
 **Silent install:** `NimbusMON-Setup-x.y.z.exe /quiet`. **Silent uninstall:**
 `"%LOCALAPPDATA%\Programs\NimbusMON\uninstall.exe" /uninstall /quiet`.
@@ -97,26 +93,22 @@ Copyright © 2026 DevPrimeTek by Stefan Barbu.
 ## Română
 
 NimbusMON îți arată starea reală a PC-ului într-un singur loc: procesor, memorie, placă video,
-discuri, rețea și procese. Are și unelte de întreținere care pornesc dintr-un clic. E o aplicație
+discuri, rețea și procese. Le vezi într-o fereastră clară și în widget-uri pe desktop. E o aplicație
 nativă C++ / Direct2D de aproximativ 0,6 MB. Când rulează doar widget-ul de pe desktop, consumă
 ~18 MB RAM și sub 2% dintr-un nucleu de procesor.
 
+Cauți curățare și optimizare pentru Windows? Acestea sunt în **NimbusCHK**, o aplicație separată, de la același autor.
+
 ### Ce face
 
-- **Prezentare:** încărcare, temperaturi, consumul plăcii video, istoric pe 5 minute, statistici, alerte și procesele care consumă cel mai mult.
+- **Prezentare:** antet de bun venit, încărcare, temperaturi, consumul plăcii video, istoric pe 5 minute, statistici, alerte și procesele care consumă cel mai mult.
 - **CPU & RAM:** încărcarea pe fiecare fir de execuție, frecvențe, cache, module de memorie.
 - **GPU (NVIDIA):** încărcare, temperatură, consum față de limită, ventilator, VRAM, frecvențe, stare de energie, PCIe și motivul pentru care frecvența e limitată.
 - **Stocare:** partiții, sănătatea discurilor (S.M.A.R.T./NVMe: viață rămasă, ore de funcționare, date scrise) și activitatea discurilor.
 - **Senzori:** toți senzorii din LibreHardwareMonitor, dacă rulează (opțional).
 - **Procese:** listă sortabilă, căutare, închiderea unui proces.
-- **Sistem:** detalii despre Windows, componente și BIOS, plus activarea sau dezactivarea programelor de la pornire.
-- **Optimizare:**
-  - planuri de alimentare
-  - curățarea fișierelor temporare și a Coșului
-  - golirea cache-ului DNS și TRIM pentru SSD
-  - curățarea componentelor Windows, SFC, DISM
-  - repornirea Explorer
-- **Widget-uri pe desktop:** merg și cu fereastra principală închisă. Sunt patru stiluri: panou vertical, bandă cu carduri, bandă compactă și widget-uri separate. Poți regla transparența fundalului și bloca poziția, iar widget-urile pot sta mereu deasupra.
+- **Sistem:** detalii despre Windows, componente și BIOS, nuclee și cache, memorie video, module RAM și scurtături spre setările Windows.
+- **Widget-uri pe desktop:** merg și cu fereastra principală închisă. Sunt patru stiluri: panou vertical, bandă cu carduri, bandă compactă și widget-uri separate. Benzile arată încărcarea CPU și GPU cu temperatura alături (colorată doar când e mare), RAM-ul, toate discurile (până la patru) și rețeaua. Poți regla transparența fundalului și bloca poziția, iar widget-urile pot sta mereu deasupra.
 - **Teme și limbi:** temă întunecată, luminoasă sau „ca Windows”. Interfața e în română, engleză și rusă.
 
 ### Instalare
@@ -132,7 +124,7 @@ Fără instalare: descarcă `NimbusMON-x.y.z-portable.zip`, dezarhivează-l unde
 > de control SHA-256 sunt în `SHA256SUMS.txt`, la fiecare versiune.
 
 **Modul Administrator (opțional):** apasă butonul **Administrator** din dreapta sus. E necesar doar
-pentru uzura și orele discurilor (S.M.A.R.T.), curățarea `Windows\Temp`, TRIM, SFC și DISM.
+pentru uzura și orele de funcționare ale discurilor (S.M.A.R.T. / NVMe).
 
 ### Confidențialitate
 
@@ -154,4 +146,12 @@ Copyright © 2026 DevPrimeTek by Stefan Barbu.
 <p align="center">
   <img src="docs/screenshots/gpu.png" width="49%" alt="GPU">
   <img src="docs/screenshots/overview-light.png" width="49%" alt="Light theme">
+</p>
+<p align="center">
+  <img src="docs/screenshots/system.png" width="49%" alt="System">
+  <img src="docs/screenshots/settings.png" width="49%" alt="Settings">
+</p>
+<p align="center">
+  <img src="docs/screenshots/strip-cards.png" width="98%" alt="Card strip">
+  <img src="docs/screenshots/strip-compact.png" width="90%" alt="Compact strip">
 </p>

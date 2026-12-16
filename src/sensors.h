@@ -28,11 +28,6 @@ struct ProcRow { DWORD pid; wstring name; float cpu; uint64_t mem; DWORD threads
 struct LhmRow { wstring hw, group, name, value, mn, mx; };
 struct RamModule { wstring slot, maker, part; uint32_t mb = 0, speed = 0, cfgSpeed = 0; };
 
-struct StartupItem {
-    wstring name, cmd, where;
-    HKEY root = nullptr; wstring approvedKey; bool enabled = true; bool canToggle = false;
-};
-
 struct SysInfo {
     wstring pc, maker, model, os, build, installDate, board, bios, cpu, gpus;
     int cores = 0, threads = 0, baseMHz = 0;
@@ -66,7 +61,6 @@ public:
     std::vector<DiskHealth> disks;
     std::vector<ProcRow> procs;
     std::vector<LhmRow> lhm;
-    std::vector<StartupItem> startup;
     SysInfo sys;
     bool sysReady = false, disksReady = false, lhmOk = false;
     uint64_t startedTick = GetTickCount64();
@@ -99,6 +93,4 @@ int nvmlHelperMain(DWORD parentPid);
 // hwinfo.cpp
 SysInfo readSysInfo();
 std::vector<DiskHealth> readDisks();
-std::vector<StartupItem> readStartup();
-bool setStartupEnabled(const StartupItem& it, bool on);
 const wchar_t* throttleText(unsigned long long code, wstring& out);

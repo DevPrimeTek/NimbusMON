@@ -3,7 +3,6 @@
 #include "gfx.h"
 #include "lang.h"
 #include "sensors.h"
-#include "actions.h"
 #include <shellapi.h>
 #include <shlobj.h>
 
@@ -289,7 +288,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
     g_sens.intervalMs = g_set.interval;
     appIcon = makeIcon(GetSystemMetrics(SM_CXSMICON) * 2);
     appIconBig = makeIcon(GetSystemMetrics(SM_CXICON) * 2);
-    actionsInit();
 
     WNDCLASSEXW wc{sizeof wc};
     wc.lpfnWndProc = hostProc; wc.hInstance = inst; wc.lpszClassName = L"NimbusMONHost"; wc.hIcon = appIconBig; wc.hIconSm = appIcon;

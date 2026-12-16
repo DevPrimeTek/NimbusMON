@@ -47,7 +47,7 @@ void mainCreate();
 void mainOnTick();
 bool mainVisible();
 void mainThemeChanged();
-enum { TAB_SETTINGS = 8 };
+enum { TAB_SETTINGS = 7 };
 
 // widgets.cpp
 void widgetsApply();

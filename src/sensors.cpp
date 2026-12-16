@@ -641,11 +641,9 @@ void Sensors::loop() {
             bool first = !sysReady;
             SysInfo si = first ? readSysInfo() : SysInfo{};
             auto d = readDisks();
-            auto st = readStartup();
             AcquireSRWLockExclusive(&lk);
             if (first) { sys = std::move(si); sysReady = true; }
             disks = std::move(d); disksReady = true;
-            startup = std::move(st);
             ReleaseSRWLockExclusive(&lk);
             if (notify) PostMessageW(notify, WM_APP_TICK, 0, 0);
         }

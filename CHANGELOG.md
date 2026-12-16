@@ -6,6 +6,13 @@
 - Desktop strips: a disk that cannot be read shows "—" instead of "0%".
 - Compact strip: shorter RAM used/total on machines with very large memory.
 
+## 1.2.0
+
+- NimbusMON now focuses on monitoring. The Optimize tab (power plans, cleanup, DNS, TRIM, SFC/DISM, Explorer restart) and the startup programs list moved to NimbusCHK, the separate cleanup app.
+- System tab: six more details (CPU cores and threads, base clock, L2/L3 cache, video memory, processes and threads, when Windows started); the page now fills the window evenly.
+- Lighter app: the removed tools take their code, 80 translations and one Windows library with them.
+- New screenshots in the README.
+
 ## 1.1.0
 
 - Horizontal desktop strips redesigned around what matters at a glance:

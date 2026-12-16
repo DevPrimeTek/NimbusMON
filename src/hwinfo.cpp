@@ -1,4 +1,4 @@
-// Informatii statice: registru, SMBIOS, discuri (IOCTL/NVMe health log), programe la pornire.
+// Informatii statice: registru, SMBIOS, discuri (IOCTL/NVMe health log).
 #include "sensors.h"
 #include "lang.h"
 #include <winioctl.h>
@@ -191,72 +191,6 @@ std::vector<DiskHealth> readDisks() {
         out.push_back(d);
     }
     return out;
-}
-
-// =================================================================== pornire Windows
-namespace {
-const wchar_t* RUN = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const wchar_t* RUN32 = L"Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run";
-const wchar_t* APPR_RUN = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
-const wchar_t* APPR_RUN32 = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run32";
-const wchar_t* APPR_FOLDER = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder";
-
-bool approved(HKEY root, const wchar_t* key, const wstring& name) {
-    BYTE v[12]; DWORD sz = sizeof v;
-    if (RegGetValueW(root, key, name.c_str(), RRF_RT_REG_BINARY, nullptr, v, &sz) != ERROR_SUCCESS) return true;
-    return !(v[0] & 1);  // 02/06 activ, 03/07 dezactivat
-}
-void enumRun(HKEY root, const wchar_t* key, const wchar_t* appr, const wchar_t* where, bool canEdit, std::vector<StartupItem>& out) {
-    HKEY h;
-    if (RegOpenKeyExW(root, key, 0, KEY_READ, &h) != ERROR_SUCCESS) return;
-    for (DWORD i = 0;; i++) {
-        wchar_t name[256]; DWORD nl = 256; BYTE data[2048]; DWORD dl = sizeof data - 2, type;
-        if (RegEnumValueW(h, i, name, &nl, nullptr, &type, data, &dl) != ERROR_SUCCESS) break;
-        if (type != REG_SZ && type != REG_EXPAND_SZ) continue;
-        data[dl] = data[dl + 1] = 0;
-        StartupItem it; it.name = name; it.cmd = (wchar_t*)data; it.where = where;
-        it.root = root; it.approvedKey = appr; it.enabled = approved(root, appr, it.name); it.canToggle = canEdit;
-        out.push_back(it);
-    }
-    RegCloseKey(h);
-}
-void enumFolder(int csidl, HKEY root, const wchar_t* where, bool canEdit, std::vector<StartupItem>& out) {
-    wchar_t dir[MAX_PATH];
-    if (FAILED(SHGetFolderPathW(nullptr, csidl, nullptr, 0, dir))) return;
-    WIN32_FIND_DATAW fd;
-    HANDLE f = FindFirstFileW((wstring(dir) + L"\\*").c_str(), &fd);
-    if (f == INVALID_HANDLE_VALUE) return;
-    do {
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-        if (!_wcsicmp(fd.cFileName, L"desktop.ini")) continue;
-        StartupItem it; it.name = fd.cFileName; it.cmd = wstring(dir) + L"\\" + fd.cFileName; it.where = where;
-        it.root = root; it.approvedKey = APPR_FOLDER; it.enabled = approved(root, APPR_FOLDER, it.name); it.canToggle = canEdit;
-        out.push_back(it);
-    } while (FindNextFileW(f, &fd));
-    FindClose(f);
-}
-}  // namespace
-
-std::vector<StartupItem> readStartup() {
-    std::vector<StartupItem> out;
-    bool adm = isAdmin();
-    enumRun(HKEY_CURRENT_USER, RUN, APPR_RUN, L"Utilizator (registru)", true, out);
-    enumRun(HKEY_LOCAL_MACHINE, RUN, APPR_RUN, L"Toți utilizatorii (registru)", adm, out);
-    enumRun(HKEY_LOCAL_MACHINE, RUN32, APPR_RUN32, L"Toți utilizatorii (32-bit)", adm, out);
-    enumFolder(CSIDL_STARTUP, HKEY_CURRENT_USER, L"Folder Startup utilizator", true, out);
-    enumFolder(CSIDL_COMMON_STARTUP, HKEY_LOCAL_MACHINE, L"Folder Startup comun", adm, out);
-    return out;
-}
-
-bool setStartupEnabled(const StartupItem& it, bool on) {
-    HKEY h;
-    if (RegCreateKeyExW(it.root, it.approvedKey.c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &h, nullptr) != ERROR_SUCCESS) return false;
-    BYTE v[12] = {};
-    v[0] = on ? 0x02 : 0x03;
-    if (!on) { FILETIME ft; GetSystemTimeAsFileTime(&ft); memcpy(v + 4, &ft, 8); }
-    bool ok = RegSetValueExW(h, it.name.c_str(), 0, REG_BINARY, v, sizeof v) == ERROR_SUCCESS;
-    RegCloseKey(h);
-    return ok;
 }
 
 const wchar_t* throttleText(unsigned long long c, wstring& out) {
