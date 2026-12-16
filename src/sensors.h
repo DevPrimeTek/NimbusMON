@@ -4,6 +4,7 @@
 struct GpuInfo {
     bool ok = false, detailed = false, powerEst = false;  // powerEst = W estimati din procentul driverului  // detailed = date NVML (doar cat e deschisa fereastra principala)
     float fanRpm = NAN, powerPct = NAN;
+    bool fanKnown = false;  // turatia vine dintr-o sursa sigura (ex. ASUS): 0 RPM inseamna chiar oprit
     wstring name, driver;
     float temp = NAN, util = NAN, memUtil = NAN, memUsedMB = NAN, memTotalMB = NAN;
     float powerW = NAN, powerLimitW = NAN, fan = NAN, clockGr = NAN, clockGrMax = NAN, clockMem = NAN;
@@ -42,6 +43,7 @@ struct Live {
     float diskR = 0, diskW = 0, netRx = 0, netTx = 0, diskAct = NAN;
     double diskRTot = 0, diskWTot = 0;
     uint64_t netRxTot = 0, netTxTot = 0;
+    float cpuFanRpm = NAN;  // ventilator procesor (laptopuri ASUS)
     float cpuTemp = NAN, acpiTemp = NAN; int tempSrc = 0;  // 0 nimic, 1 ACPI, 2 LibreHardwareMonitor
     GpuInfo gpu;
     DWORD procs = 0, threads = 0;

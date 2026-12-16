@@ -213,6 +213,7 @@ void gauge(float cx, float cy, float r, float th, float pct, uint32_t col, const
 wstring fanText(const GpuInfo& g) {
     if (!std::isnan(g.fanRpm) && g.fanRpm > 0) return F(L"%.0f RPM", g.fanRpm);
     if (!std::isnan(g.fan)) return F(L"%.0f%%", g.fan);
+    if (g.fanKnown) return tr(L"oprit");  // sursa sigura (ASUS) spune 0 RPM
     if (g.name.find(L"Laptop") != wstring::npos) return tr(L"controlat de laptop");
     return g.fanRpm == 0 ? tr(L"oprit") : L"—";
 }
@@ -253,7 +254,8 @@ float drawOverview(float x, float y, float w, float h) {
     float c3 = (w - 2 * GAP) / 3;
     struct P { wchar_t ic; uint32_t ic_c; const wchar_t* t; wstring v; uint32_t vc; wstring sub; } ps[3] = {
         {T::I::chip, T::cTempCpu, L"CPU", fmtVal(L.cpuTemp, VF_DEG), levelRgb(L.tempSrc == 2 ? L.cpuTemp : NAN, 80, 90, T::cTempCpu),
-         L.tempSrc == 2 ? tr(L"senzor nucleu") : L.tempSrc == 1 ? tr(L"zonă ACPI") : tr(L"indisponibil")},
+         wstring(L.tempSrc == 2 ? tr(L"senzor nucleu") : L.tempSrc == 1 ? tr(L"zonă ACPI") : tr(L"indisponibil")) +
+             (std::isnan(L.cpuFanRpm) ? wstring() : L"  ·  " + (L.cpuFanRpm > 0 ? F(L"%.0f RPM", L.cpuFanRpm) : wstring(tr(L"ventilator oprit"))))},
         {T::I::gpu, T::cTempGpu, L"GPU", fmtVal(gp.temp, VF_DEG), levelRgb(gp.temp, 80, 87, T::cWrite), gp.ok ? tr(L"ventilator ") + fanText(gp) : wstring()},
         {T::I::bolt, T::cPower, tr(L"Consum"), powerText(gp), T::cPower,
          !std::isnan(gp.powerLimitW) ? F(tr(L"limită %.0f W"), gp.powerLimitW) : wstring(tr(L"placa video"))}};
@@ -557,6 +559,7 @@ float drawSensors(float x, float y, float w, float h) {
         rows.clear();
         auto& L = g_sens.live; auto& gp = L.gpu;
         if (!std::isnan(L.acpiTemp)) rows.push_back({tr(L"Placă de bază"), tr(L"Temperaturi"), tr(L"Zonă termică ACPI"), fmtVal(L.acpiTemp, VF_DEG), L"", L""});
+        if (!std::isnan(L.cpuFanRpm)) rows.push_back({tr(L"Placă de bază"), tr(L"Ventilatoare"), L"CPU Fan", L.cpuFanRpm > 0 ? F(L"%.0f RPM", L.cpuFanRpm) : wstring(tr(L"oprit")), L"", L""});
         if (gp.ok) {
             rows.push_back({gp.name, tr(L"Temperaturi"), L"GPU Core", fmtVal(gp.temp, VF_DEG), L"", L""});
             rows.push_back({gp.name, tr(L"Ventilatoare"), L"GPU Fan", fanText(gp), L"", L""});

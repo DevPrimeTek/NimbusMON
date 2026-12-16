@@ -49,6 +49,7 @@ const Tr TABLE[] = {
 {L"indisponibilă", L"unavailable", L"недоступна"},
 {L"oprit", L"off", L"выкл."},
 {L"controlat de laptop", L"laptop-controlled", L"управляет ноутбук"},
+{L"ventilator oprit", L"fan off", L"вентилятор выкл."},
 // ---- CPU & RAM
 {L"Procesor", L"Processor", L"Процессор"},
 {L"Nuclee / fire", L"Cores / threads", L"Ядра / потоки"},

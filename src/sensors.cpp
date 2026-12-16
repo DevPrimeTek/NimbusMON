@@ -10,6 +10,7 @@
 #include <winhttp.h>
 #include <winternl.h>
 #include <d3dkmthk.h>
+#include <wbemidl.h>
 
 Sensors g_sens;
 
@@ -231,6 +232,89 @@ struct Kmt {
         g.memUsedMB = used / 1048576.f;
     }
 } kmt;
+
+// =================================================================== ventilatoare ASUS
+// Laptopurile ASUS (ROG, TUF, Zenbook...) dau turatia ventilatoarelor prin interfata WMI a
+// producatorului (AsusAtkWmi_WMNB, metoda DSTS), fara driver si fara drepturi de administrator.
+// Raspunsul: bitul 0x10000 = ventilator prezent, octetii de jos = turatia in sute de RPM.
+struct AsusFans {
+    enum : uint32_t { CPU_FAN = 0x00110013, GPU_FAN = 0x00110014 };
+    IWbemServices* svc = nullptr;
+    IWbemClassObject* inDef = nullptr;
+    BSTR path = nullptr, method = nullptr;
+    bool ok = false;
+
+    void close() {
+        if (inDef) inDef->Release();
+        if (svc) svc->Release();
+        if (path) SysFreeString(path);
+        if (method) SysFreeString(method);
+        inDef = nullptr; svc = nullptr; path = method = nullptr; ok = false;
+    }
+    void init() {
+        // doar pe calculatoare ASUS: pe restul nu incarcam deloc WMI (memorie si timp de pornire)
+        wchar_t mk[128] = {}; DWORD sz = sizeof mk;
+        if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\BIOS", L"SystemManufacturer",
+                         RRF_RT_REG_SZ, nullptr, mk, &sz) != ERROR_SUCCESS || (_wcsupr_s(mk, 128), !wcsstr(mk, L"ASUS"))) return;
+        HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        if (FAILED(co) && co != RPC_E_CHANGED_MODE) return;
+        IWbemLocator* loc = nullptr;
+        if (FAILED(CoCreateInstance(CLSID_WbemLocator, nullptr, CLSCTX_INPROC_SERVER, IID_IWbemLocator, (void**)&loc))) return;
+        BSTR ns = SysAllocString(L"ROOT\\WMI");
+        HRESULT hr = loc->ConnectServer(ns, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &svc);
+        SysFreeString(ns); loc->Release();
+        if (FAILED(hr)) { svc = nullptr; return; }
+        CoSetProxyBlanket(svc, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr, RPC_C_AUTHN_LEVEL_CALL,
+                          RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE);
+        // calea instantei (ex. AsusAtkWmi_WMNB.InstanceName="ACPI\\PNP0C14\\ATK_0")
+        IEnumWbemClassObject* en = nullptr;
+        BSTR wql = SysAllocString(L"WQL"), q = SysAllocString(L"SELECT * FROM AsusAtkWmi_WMNB");
+        hr = svc->ExecQuery(wql, q, WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr, &en);
+        SysFreeString(wql); SysFreeString(q);
+        if (FAILED(hr) || !en) return close();
+        IWbemClassObject* o = nullptr; ULONG n = 0;
+        if (en->Next(3000, 1, &o, &n) == S_OK && n) {
+            VARIANT v; VariantInit(&v);
+            if (SUCCEEDED(o->Get(L"__PATH", 0, &v, nullptr, nullptr)) && v.vt == VT_BSTR) path = SysAllocString(v.bstrVal);
+            VariantClear(&v); o->Release();
+        }
+        en->Release();
+        if (!path) return close();
+        IWbemClassObject* cls = nullptr;
+        BSTR cn = SysAllocString(L"AsusAtkWmi_WMNB");
+        hr = svc->GetObject(cn, 0, nullptr, &cls, nullptr);
+        SysFreeString(cn);
+        if (FAILED(hr) || !cls) return close();
+        hr = cls->GetMethod(L"DSTS", 0, &inDef, nullptr);
+        cls->Release();
+        if (FAILED(hr) || !inDef) { inDef = nullptr; return close(); }
+        method = SysAllocString(L"DSTS");
+        ok = true;
+        if (std::isnan(rpm(CPU_FAN)) && std::isnan(rpm(GPU_FAN))) close();  // model fara aceste ventilatoare
+    }
+    long long dsts(uint32_t id) {
+        IWbemClassObject* in = nullptr;
+        if (FAILED(inDef->SpawnInstance(0, &in))) return -1;
+        VARIANT v; VariantInit(&v); v.vt = VT_I4; v.lVal = (LONG)id;  // uint32 se trimite ca VT_I4
+        in->Put(L"Device_ID", 0, &v, 0);
+        IWbemClassObject* out = nullptr;
+        HRESULT hr = svc->ExecMethod(path, method, 0, nullptr, in, &out, nullptr);
+        in->Release();
+        long long r = -1;
+        if (SUCCEEDED(hr) && out) {
+            VARIANT o; VariantInit(&o);
+            if (SUCCEEDED(out->Get(L"device_status", 0, &o, nullptr, nullptr)) && (o.vt == VT_I4 || o.vt == VT_UI4)) r = (uint32_t)o.lVal;
+            VariantClear(&o);
+        }
+        if (out) out->Release();
+        return r;
+    }
+    float rpm(uint32_t id) {
+        long long r = ok ? dsts(id) : -1;
+        if (r < 0 || !(r & 0x10000)) return NAN;
+        return float((r & 0xFFFF) * 100);
+    }
+} asusFans;
 
 // =================================================================== PDH
 struct Pdh {
@@ -529,6 +613,7 @@ DWORD WINAPI Sensors::run(void* p) { ((Sensors*)p)->loop(); return 0; }
 void Sensors::loop() {
     pdh.init();
     kmt.init();
+    asusFans.init();
     bool nvTried = false;
     uint64_t nvLinger = 0;
     // frecventa nominala oficiala (ca in Task Manager): registru ~MHz
@@ -605,6 +690,11 @@ void Sensors::loop() {
             L.gpu.powerW = L.gpu.powerPct * gpuWPerPct;
             if (!std::isnan(lim)) { L.gpu.powerW = std::min(L.gpu.powerW, lim); L.gpu.powerLimitW = lim; }
             L.gpu.powerEst = true;
+        }
+        if (asusFans.ok) {
+            L.cpuFanRpm = asusFans.rpm(AsusFans::CPU_FAN);
+            float g = asusFans.rpm(AsusFans::GPU_FAN);
+            if (!std::isnan(g) && L.gpu.ok) { L.gpu.fanRpm = g; L.gpu.fanKnown = true; }
         }
 
         // LibreHardwareMonitor: la 2 s cand e disponibil, altfel reincearca la 20 s

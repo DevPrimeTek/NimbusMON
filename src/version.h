@@ -2,7 +2,7 @@
 // Versiunea aplicatiei: o singura sursa pentru exe, resurse si instalator.
 #define NM_VER_MAJOR 1
 #define NM_VER_MINOR 2
-#define NM_VER_PATCH 1
+#define NM_VER_PATCH 2
 #define NM_STR2(x) #x
 #define NM_STR(x) NM_STR2(x)
 #define NM_VERSION_A NM_STR(NM_VER_MAJOR) "." NM_STR(NM_VER_MINOR) "." NM_STR(NM_VER_PATCH)

@@ -6,6 +6,10 @@
 - Desktop strips: a disk that cannot be read shows "—" instead of "0%".
 - Compact strip: shorter RAM used/total on machines with very large memory.
 
+## 1.2.2
+
+- ASUS laptops (ROG, TUF and others): CPU and GPU fan speeds in RPM, read from ASUS's own Windows interface, with no driver and no administrator rights. The GPU fan shows on the GPU tab, the Overview and the desktop widget; the CPU fan on the Overview CPU card and the Sensors tab. On other PCs nothing changes and nothing extra is loaded.
+
 ## 1.2.1
 
 Fixes for laptop graphics cards:

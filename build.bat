@@ -19,7 +19,7 @@ rc /nologo /fo build\obj\app\app.res src\app.rc || exit /b 1
 cl %CFLAGS% /Fo:build\obj\app\ src\*.cpp build\obj\app\app.res ^
    /link /LTCG /OPT:REF /OPT:ICF /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /OUT:build\NimbusMON.exe ^
    /DELAYLOAD:d2d1.dll /DELAYLOAD:dwrite.dll /DELAYLOAD:winhttp.dll /DELAYLOAD:pdh.dll /DELAYLOAD:iphlpapi.dll /DELAYLOAD:dwmapi.dll /DELAYLOAD:shell32.dll /DELAYLOAD:ole32.dll delayimp.lib ^
-   d2d1.lib dwrite.lib pdh.lib iphlpapi.lib winhttp.lib psapi.lib ^
+   d2d1.lib dwrite.lib pdh.lib iphlpapi.lib winhttp.lib psapi.lib wbemuuid.lib oleaut32.lib ^
    user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib dwmapi.lib
 if errorlevel 1 exit /b 1
 echo OK: build\NimbusMON.exe
