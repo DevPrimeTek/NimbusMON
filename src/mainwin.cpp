@@ -1087,15 +1087,28 @@ void paint() {
 
     // antet de pagina: titlu + stare
     float x = sw + 24, cw = W - x - 24;
-    g.text(tr(TABS[tab]), x, TOP + 8, 400, 44, 24, 700, C(T::text), 0, FT_DISPLAY);
-    float tw = g.textW(tr(TABS[tab]), 24, 700, FT_DISPLAY);
+    float tw, hy = TOP + 8;
+    if (tab == TB_OVERVIEW) {
+        // prima pagina: bun venit + o fraza despre ce face aplicatia
+        wstring t = tr(L"Bine ai venit în Nimbus");
+        float t1 = g.textW(t, 24, 800, FT_DISPLAY), t2 = g.textW(L"MON", 24, 800, FT_DISPLAY);
+        hy = TOP - 2;
+        g.text(t, x, hy, t1 + 4, 44, 24, 800, C(T::text), 0, FT_DISPLAY);
+        g.text(L"MON", x + t1, hy, t2 + 4, 44, 24, 800, C(T::brandText), 0, FT_DISPLAY);
+        tw = t1 + t2;
+        g.text(tr(L"Urmărește în timp real procesorul, placa video, memoria și discurile și te anunță când ceva nu e în regulă."),
+               x, TOP + 34, cw - (isAdmin() ? 0 : 210), 22, T::fsBody, 400, C(T::muted));
+    } else {
+        g.text(tr(TABS[tab]), x, hy, 400, 44, 24, 700, C(T::text), 0, FT_DISPLAY);
+        tw = g.textW(tr(TABS[tab]), 24, 700, FT_DISPLAY);
+    }
     std::vector<wstring> crit, warn;
     g_sens.issues(crit, warn);
     wstring hs = !crit.empty() ? F(tr(L"%zu problemă(e) critice"), crit.size()) : !warn.empty() ? F(tr(L"%zu avertisment(e)"), warn.size()) : tr(L"Totul în parametri");
     uint32_t hc = !crit.empty() ? T::bad : !warn.empty() ? T::warn : T::ok;
-    g.text(L"–", x + tw + 10, TOP + 8, 20, 44, T::fsBody, 600, C(T::muted));
-    g.text(hs, x + tw + 28, TOP + 8, 400, 44, T::fsBody, 700, C(hc));
-    g.icon(crit.empty() && warn.empty() ? T::I::check : T::I::warning, x + tw + 32 + g.textW(hs, T::fsBody, 700), TOP + 8, 18, 44, 12, C(hc));
+    g.text(L"–", x + tw + 10, hy, 20, 44, T::fsBody, 600, C(T::muted));
+    g.text(hs, x + tw + 28, hy, 400, 44, T::fsBody, 700, C(hc));
+    g.icon(crit.empty() && warn.empty() ? T::I::check : T::I::warning, x + tw + 32 + g.textW(hs, T::fsBody, 700), hy, 18, 44, 12, C(hc));
     if (!isAdmin())
         button(x + cw - 190, TOP + 13, 190, 34, tr(L"Administrator"), [] { relaunchAdmin(); }, BT_OUTLINE, true, T::I::shield);
 

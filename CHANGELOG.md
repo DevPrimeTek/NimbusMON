@@ -1,5 +1,20 @@
 # Changelog
 
+## Next release (planned)
+
+- Desktop strips: fixed drives first, so a USB stick never pushes a disk out of the four slots, plus a "+N" hint when more partitions exist.
+- Desktop strips: a disk that cannot be read shows "—" instead of "0%".
+- Compact strip: shorter RAM used/total on machines with very large memory.
+
+## 1.1.0
+
+- Horizontal desktop strips redesigned around what matters at a glance:
+  - CPU and GPU show load as the main number and temperature next to it; the temperature turns yellow or red only when it gets high.
+  - The GPU card's chart now shows load instead of temperature; GPU power is shown in the GPU card.
+  - All disks are shown (up to four partitions), each with its own bar and percentage, instead of only the system drive.
+  - Compact strip: five wider tiles (CPU, GPU, RAM, disks, network).
+- Overview page: new welcome header, "Welcome to NimbusMON", with a short line on what the app does.
+
 ## 1.0.0
 
 First public release.

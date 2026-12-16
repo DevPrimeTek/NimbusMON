@@ -321,6 +321,8 @@ const Tr TABLE[] = {
 {L"Gratuit pentru uz personal și necomercial, sub licența PolyForm Noncommercial 1.0.0. Utilizarea comercială — într-o firmă, vânzarea sau includerea în produse ori servicii plătite — nu este permisă fără acordul autorului.", L"Free for personal and noncommercial use under the PolyForm Noncommercial License 1.0.0. Commercial use — in a business, resale, or inclusion in paid products or services — is not permitted without the author's permission.", L"Бесплатно для личного и некоммерческого использования по лицензии PolyForm Noncommercial 1.0.0. Коммерческое использование — в компании, перепродажа или включение в платные продукты и услуги — запрещено без согласия автора."},
 {L"Citește licența", L"Read the license", L"Прочитать лицензию"},
 {L"Copyright © 2026 DevPrimeTek by Stefan Barbu. Senzori suplimentari opționali prin LibreHardwareMonitor; date GPU prin NVIDIA NVML.", L"Copyright © 2026 DevPrimeTek by Stefan Barbu. Optional extra sensors via LibreHardwareMonitor; GPU data via NVIDIA NVML.", L"Copyright © 2026 DevPrimeTek by Stefan Barbu. Дополнительные датчики — через LibreHardwareMonitor; данные GPU — через NVIDIA NVML."},
+{L"Bine ai venit în Nimbus", L"Welcome to Nimbus", L"Добро пожаловать в Nimbus"},
+{L"Urmărește în timp real procesorul, placa video, memoria și discurile și te anunță când ceva nu e în regulă.", L"Watches your processor, graphics card, memory and disks in real time and warns you when something is wrong.", L"Следит за процессором, видеокартой, памятью и дисками в реальном времени и предупреждает, если что-то не так."},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

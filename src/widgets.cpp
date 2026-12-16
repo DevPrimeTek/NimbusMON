@@ -36,7 +36,7 @@ float sizeH(int k) {
 }
 float sizeW(int k) {
     if (k == W_COMPACT) return 336;
-    if (k == W_BAR) return g_set.widgetMode == WM_BAR_MINI ? 6 * 112 + 5 * 6 + 16.f : 5 * 160 + 4 * 8 + 20.f;
+    if (k == W_BAR) return g_set.widgetMode == WM_BAR_MINI ? 5 * 150 + 4 * 6 + 16.f : 5 * 160 + 4 * 8 + 20.f;
     return 236;
 }
 
@@ -77,11 +77,6 @@ wstring gpuPower(const GpuInfo& gp, bool withLimit) {
     if (!std::isnan(gp.powerPct)) return F(L"%.0f%% TGP", gp.powerPct);
     return L"—";
 }
-const Partition* sysPart() {
-    for (auto& p : g_sens.parts) if (p.root.size() >= 2 && (p.root[0] == L'C' || p.root[0] == L'c')) return &p;
-    return g_sens.parts.empty() ? nullptr : &g_sens.parts[0];
-}
-
 // ------------------------------------------------------------------ panou vertical
 void drawPanel(float w, float h) {
     auto& L = g_sens.live; auto& gp = L.gpu;
@@ -166,55 +161,102 @@ void drawPanel(float w, float h) {
 }
 
 // ------------------------------------------------------------------ banda orizontala
-void drawBarCards(float w, float h) {
-    auto& L = g_sens.live; auto& gp = L.gpu;
-    background(w, h, 16);
-    const Partition* sp = sysPart();
-    float spct = sp && sp->total ? 100.f * (sp->total - sp->free) / sp->total : NAN;
-    struct Cd { wchar_t ic; uint32_t c; wstring t, v, sub; int hist; float ymax; } cd[5] = {
-        {T::I::chip, T::cCpu, L"CPU", F(L"%.0f%%", L.cpu), L"", H_CPU, 100},
-        {T::I::gpu, T::cWrite, L"GPU", fmtVal(gp.temp, VF_DEG), L"", H_GPUT, 100},
-        {T::I::ram, T::cRam, L"RAM", F(L"%.0f%%", L.memPct()), gbPair0(double(L.memTotal - L.memAvail), (double)L.memTotal), -1, 0},
-        {T::I::disk, T::ok, sp ? tr(L"Disc (") + sp->root.substr(0, 2) + L")" : wstring(tr(L"Disc")), std::isnan(spct) ? wstring(L"—") : F(L"%.0f%%", spct),
-         sp ? gbPair0(double(sp->total - sp->free), (double)sp->total) : wstring(), -1, 0},
-        {T::I::wifi, T::cUp, tr(L"Rețea"), fmtRate(L.netRx) + L" ↓", fmtRate(L.netTx) + L" ↑", -1, 0}};
-    float cw = (w - 20 - 4 * 8) / 5;
-    for (int i = 0; i < 5; i++) {
-        float x = 10 + i * (cw + 8), y = 10, ch = h - 20;
-        tile(x, y, cw, ch, 12);
-        g.fill(x + 10, y + 12, 38, 38, C(cd[i].c, T::dark ? 0.18f : 0.12f), 10);
-        g.icon(cd[i].ic, x + 10, y + 12, 38, 38, 18, C(cd[i].c));
-        g.text(cd[i].t, x + 56, y + 8, cw - 62, 18, T::fsSmall, 600, C(T::text));
-        g.text(cd[i].v, x + 56, y + 24, cw - 62, 28, i == 4 ? 15.f : 20.f, 700, C(T::text), 0, FT_DISPLAY);
-        if (cd[i].hist >= 0) miniChart(x + 56, y + 52, cw - 64, ch - 58, cd[i].hist, cd[i].c, -1, 0, cd[i].ymax, 60);
-        else g.text(cd[i].sub, x + 56, y + 52, cw - 62, 18, T::fsTiny, 500, C(T::muted));
-    }
-}
-void drawBarMini(float w, float h) {
-    auto& L = g_sens.live; auto& gp = L.gpu;
-    background(w, h, 14);
-    const Partition* sp = sysPart();
-    float spct = sp && sp->total ? 100.f * (sp->total - sp->free) / sp->total : NAN;
-    struct Mi { wchar_t ic; uint32_t c; wstring t, v; } mi[6] = {
-        {T::I::chip, T::cCpu, L"CPU", F(L"%.0f%%", L.cpu)},
-        {T::I::ram, T::cRam, L"RAM", F(L"%.0f%%", L.memPct())},
-        {T::I::gpu, T::cWrite, L"GPU", fmtVal(gp.temp, VF_DEG)},
-        {T::I::bolt, T::cPower, L"", gpuPower(gp, false)},
-        {T::I::disk, T::muted, sp ? sp->root.substr(0, 2) : wstring(L"C:"), std::isnan(spct) ? wstring(L"—") : F(L"%.0f%%", spct)},
-        {T::I::wifi, T::cUp, L"", fmtRate(L.netRx + L.netTx)}};
-    float cw = (w - 16 - 5 * 6) / 6;
-    for (int i = 0; i < 6; i++) {
-        float x = 8 + i * (cw + 6), y = 8, ch = h - 16;
-        tile(x, y, cw, ch, 10);
-        g.icon(mi[i].ic, x + 6, y, 28, ch, 16, C(mi[i].c));
-        if (mi[i].t.empty()) g.text(mi[i].v, x + 36, y, cw - 40, ch, 14, 700, C(T::text), 0, FT_DISPLAY);
-        else {
-            g.text(mi[i].t, x + 36, y + 3, cw - 40, 16, T::fsTiny, 600, C(T::muted));
-            g.text(mi[i].v, x + 36, y + 17, cw - 40, 22, 15, 700, C(T::text), 0, FT_DISPLAY);
+// Incarcarea e cifra mare, temperatura a doua (colorata doar cand e mare); toate discurile (max. 4).
+wstring tempTxt(float t) { return std::isnan(t) ? wstring(L"—") : F(L"%.0f°", t); }
+float cpuTempV(const Live& L) { return L.tempSrc ? L.cpuTemp : NAN; }
+uint32_t cpuTempC(const Live& L) { return levelRgb(L.tempSrc == 2 ? L.cpuTemp : NAN, 80, 90, T::muted); }
+uint32_t gpuTempC(const GpuInfo& gp) { return levelRgb(gp.temp, 80, 87, T::muted); }
+int nBarDisks() { return (int)std::min<size_t>(g_sens.parts.size(), 4); }
+float partPct(const Partition& p) { return p.total ? 100.f * (p.total - p.free) / p.total : 0; }
+
+// discurile: rows = rand sub rand (litera, bara, procent); altfel coloane (litera, procent, bara)
+void diskBars(float x, float y, float w, float h, bool rows) {
+    int n = nBarDisks();
+    if (!n) { g.text(L"—", x, y, w, h, T::fsSmall, 600, C(T::muted), AL_C); return; }
+    for (int i = 0; i < n; i++) {
+        auto& p = g_sens.parts[i];
+        float pct = partPct(p);
+        uint32_t c = levelRgb(pct, 85, 95, T::ok);
+        wstring l = p.root.substr(0, 2);
+        if (rows) {
+            float rh = std::min(20.f, h / n), ry = y + (h - rh * n) / 2 + i * rh;
+            g.text(l, x, ry, 24, rh, T::fsTiny, 700, C(T::text));
+            g.bar(x + 24, ry + rh / 2 - 3, w - 24 - 40, 6, pct / 100, C(c), C(T::track));
+            g.text(F(L"%.0f%%", pct), x + w - 38, ry, 38, rh, T::fsTiny, 700, C(T::text), AL_R);
+        } else {
+            float cw = w / n, cx = x + i * cw;
+            g.text(l, cx, y + 1, cw - 4, 14, T::fsTiny, 600, C(T::muted));
+            g.text(F(L"%.0f", pct), cx, y + 14, cw - 4, 18, 13, 700, C(T::text), 0, FT_DISPLAY);  // fara "%": "100" incape si in 4 coloane
+            g.bar(cx, y + h - 7, cw - 6, 4, pct / 100, C(c), C(T::track));
         }
     }
 }
 
+void drawBarCards(float w, float h) {
+    auto& L = g_sens.live; auto& gp = L.gpu;
+    background(w, h, 16);
+    float cw = (w - 20 - 4 * 8) / 5, ch = h - 20, y = 10;
+    auto head = [&](float x, wchar_t ic, uint32_t c, const wstring& t) {
+        tile(x, y, cw, ch, 12);
+        g.fill(x + 10, y + 12, 38, 38, C(c, T::dark ? 0.18f : 0.12f), 10);
+        g.icon(ic, x + 10, y + 12, 38, 38, 18, C(c));
+        g.text(t, x + 56, y + 8, cw - 62, 18, T::fsSmall, 600, C(T::text));
+    };
+    auto load = [&](float x, const wstring& v, const wstring& tmp, uint32_t tc) {
+        g.text(v, x + 56, y + 24, cw - 62, 28, 20, 700, C(T::text), 0, FT_DISPLAY);
+        if (!tmp.empty()) g.text(tmp, x + 56, y + 28, cw - 66, 22, 14, 700, C(tc), AL_R, FT_DISPLAY);
+    };
+    float x = 10;
+    // CPU
+    head(x, T::I::chip, T::cCpu, L"CPU");
+    load(x, F(L"%.0f%%", L.cpu), tempTxt(cpuTempV(L)), cpuTempC(L));
+    miniChart(x + 56, y + 52, cw - 64, ch - 58, H_CPU, T::cCpu, -1, 0, 100, 60);
+    x += cw + 8;
+    // GPU: incarcare + temperatura, consumul ca text mic pe randul titlului
+    head(x, T::I::gpu, T::cGpu, L"GPU");
+    g.text(gpuPower(gp, false), x + 90, y + 9, cw - 100, 16, T::fsTiny, 600, C(T::muted), AL_R);
+    load(x, fmtVal(gp.util, VF_PCT), tempTxt(gp.temp), gpuTempC(gp));
+    miniChart(x + 56, y + 52, cw - 64, ch - 58, H_GPU, T::cGpu, -1, 0, 100, 60);
+    x += cw + 8;
+    // RAM
+    head(x, T::I::ram, T::cRam, L"RAM");
+    load(x, F(L"%.0f%%", L.memPct()), L"", 0);
+    g.text(gbPair0(double(L.memTotal - L.memAvail), (double)L.memTotal), x + 56, y + 52, cw - 62, 18, T::fsTiny, 500, C(T::muted));
+    x += cw + 8;
+    // discuri: fara insigna, toata placa e pentru randuri
+    tile(x, y, cw, ch, 12);
+    g.icon(T::I::disk, x + 8, y + 6, 18, 18, 12, C(T::ok));
+    g.text(tr(L"Discuri"), x + 30, y + 6, cw - 38, 18, T::fsSmall, 600, C(T::text));
+    diskBars(x + 10, y + 23, cw - 20, ch - 25, true);
+    x += cw + 8;
+    // retea
+    head(x, T::I::wifi, T::cUp, tr(L"Rețea"));
+    g.text(L"↓ " + fmtRate(L.netRx), x + 56, y + 26, cw - 62, 22, 14, 700, C(T::cDown), 0, FT_DISPLAY);
+    g.text(L"↑ " + fmtRate(L.netTx), x + 56, y + 48, cw - 62, 22, 14, 700, C(T::cUp), 0, FT_DISPLAY);
+}
+void drawBarMini(float w, float h) {
+    auto& L = g_sens.live; auto& gp = L.gpu;
+    background(w, h, 14);
+    float cw = (w - 16 - 4 * 6) / 5, ch = h - 16, y = 8;
+    auto pair = [&](float x, wchar_t ic, uint32_t c, const wstring& t, const wstring& v, const wstring& right, uint32_t rc, bool rightTop) {
+        tile(x, y, cw, ch, 10);
+        g.icon(ic, x + 6, y, 28, ch, 16, C(c));
+        g.text(t, x + 36, y + 3, cw - 42, 16, T::fsTiny, 600, C(T::muted));
+        g.text(v, x + 36, y + 17, cw - 42, 22, 15, 700, C(T::text), 0, FT_DISPLAY);
+        if (!right.empty()) g.text(right, x + 36, rightTop ? y + 3 : y + 19, cw - 44, rightTop ? 16.f : 20.f, rightTop ? (float)T::fsTiny : 13.f, rightTop ? 500 : 700,
+                                   C(rc), AL_R, rightTop ? FT_TEXT : FT_DISPLAY);
+    };
+    float x = 8;
+    pair(x, T::I::chip, T::cCpu, L"CPU", F(L"%.0f%%", L.cpu), tempTxt(cpuTempV(L)), cpuTempC(L), false); x += cw + 6;
+    pair(x, T::I::gpu, T::cGpu, L"GPU", fmtVal(gp.util, VF_PCT), tempTxt(gp.temp), gpuTempC(gp), false); x += cw + 6;
+    pair(x, T::I::ram, T::cRam, L"RAM", F(L"%.0f%%", L.memPct()), gbPair0(double(L.memTotal - L.memAvail), (double)L.memTotal), T::muted, true); x += cw + 6;
+    tile(x, y, cw, ch, 10);
+    diskBars(x + 10, y + 3, cw - 16, ch - 6, false); x += cw + 6;
+    tile(x, y, cw, ch, 10);
+    g.icon(T::I::wifi, x + 6, y, 28, ch, 16, C(T::cUp));
+    g.text(L"↓ " + fmtRate(L.netRx), x + 36, y + 3, cw - 42, 18, 12.5f, 700, C(T::cDown), 0, FT_DISPLAY);
+    g.text(L"↑ " + fmtRate(L.netTx), x + 36, y + 21, cw - 42, 18, 12.5f, 700, C(T::cUp), 0, FT_DISPLAY);
+}
 // ------------------------------------------------------------------ widget-uri separate
 void sepHeader(float w, wchar_t ic, const wchar_t* title, uint32_t col) {
     g.fill(PAD, 12, 28, 28, C(col, T::dark ? 0.18f : 0.12f), 8);
