@@ -842,6 +842,76 @@ float drawProcs(float x, float y, float w, float h) {
     return y + th;
 }
 
+// ------------------------------------------------------------------ "Sesiuni de joc" (subpagina din tabul GPU)
+bool gamesOpen = false;
+wstring gameName(const GameSession& s) {
+    if (s.exe.empty()) return tr(L"Joc necunoscut");
+    wstring n = s.exe;
+    if (n.size() > 4 && !_wcsicmp(n.c_str() + n.size() - 4, L".exe")) n.resize(n.size() - 4);
+    return n;
+}
+float gameCard(float x, float y, float w, const GameSession& s, bool live) {
+    const float h = 176;
+    card(x, y, w, h);
+    if (!visible(y, h)) return y + h;
+    g.icon(T::I::gpu, x + PAD, y + 14, 24, 28, 18, C(live ? T::accent : T::cGpu));
+    g.text(gameName(s), x + PAD + 32, y + 14, w * 0.5f, 28, T::fsTitle, 700, C(T::text));
+    tm lt{}; __time64_t st = s.start; _localtime64_s(&lt, &st);
+    wstring when = live ? F(tr(L"în desfășurare  ·  de %s"), fmtDur((uint64_t)s.dur).c_str())
+                        : F(L"%02d.%02d.%04d, %02d:%02d  ·  %s", lt.tm_mday, lt.tm_mon + 1, lt.tm_year + 1900, lt.tm_hour, lt.tm_min, fmtDur((uint64_t)s.dur).c_str());
+    g.text(when, x + w * 0.4f, y + 14, w * 0.6f - PAD, 28, T::fsSmall, live ? 700 : 400, C(live ? T::accent : T::muted), AL_R);
+    // valorile: medie si maxim
+    struct M { const wchar_t* k; int id; const wchar_t* fmt; float w, c; } ms[] = {
+        {L"CPU", GS_CPU, L"%.0f%%", 85, 95}, {L"GPU", GS_GPU, L"%.0f%%", 101, 101}, {tr(L"Temp. CPU"), GS_CPUT, L"%.0f °C", 85, 95},
+        {tr(L"Temp. GPU"), GS_GPUT, L"%.0f °C", 80, 87}, {tr(L"Consum GPU"), GS_GPUW, L"%.0f W", 1e9f, 1e9f}, {L"VRAM", GS_VRAM, L"%.0f%%", 90, 97}};
+    float cw = (w - 2 * PAD) / 6, my = y + 52;
+    for (int i = 0; i < 6; i++) {
+        float mx = x + PAD + i * cw;
+        g.text(wstring(ms[i].k) + L"  ·  max", mx, my, cw - 8, 18, T::fsSmall, 400, C(T::muted));
+        float a = s.avg[ms[i].id], m = s.mx[ms[i].id];
+        g.text(std::isnan(m) ? wstring(L"—") : F(ms[i].fmt, m), mx, my + 18, cw - 8, 30, T::fsBig - 6, 700, level(m, ms[i].w, ms[i].c), 0, FT_DISPLAY);
+        g.text(std::isnan(a) ? wstring() : F((wstring(tr(L"medie ")) + ms[i].fmt).c_str(), a), mx, my + 48, cw - 8, 18, T::fsSmall, 400, C(T::muted));
+    }
+    // a limitat placa video frecventa?
+    float ty = y + h - 50;
+    g.line(x + PAD, ty - 6, x + w - PAD, ty - 6, C(T::grid), 1);
+    wstring t, adv; uint32_t col = T::ok; wchar_t ic = T::I::checkCircle;
+    if (!s.knownSec) { t = tr(L"Nu se știe dacă placa video și-a redus frecvența (lipsesc datele de la driverul NVIDIA)."); col = T::muted; ic = T::I::info; }
+    else {
+        float th = 100.f * s.thermalSec / s.knownSec, pw = 100.f * s.powerSec / s.knownSec;
+        if (th >= 5) {
+            t = F(tr(L"Placa video și-a redus frecvența din cauza temperaturii %.0f%% din timp."), th);
+            adv = tr(L"Curăță praful, verifică aerisirea carcasei sau curba ventilatoarelor plăcii.");
+            col = T::bad; ic = T::I::warning;
+        } else if (pw >= 5) {
+            t = F(tr(L"A atins limita de consum %.0f%% din timp."), pw);
+            adv = tr(L"E normal când jocul cere tot ce poate placa; nu e o problemă.");
+            col = T::accent; ic = T::I::bolt;
+        } else t = tr(L"Placa video a mers la viteza ei, fără limitări de temperatură.");
+    }
+    g.icon(ic, x + PAD, ty, 20, 22, 14, C(col));
+    g.text(t, x + PAD + 26, ty, w - 2 * PAD - 26, 22, T::fsSmall, 700, C(col == T::muted ? T::muted : col));
+    if (!adv.empty()) g.text(adv, x + PAD + 26, ty + 20, w - 2 * PAD - 26, 20, T::fsSmall, 400, C(T::muted));
+    return y + h;
+}
+float drawGames(float x, float y, float w, float h) {
+    const float BH = 34;
+    button(x, y, 120, BH, tr(L"Înapoi"), [] { gamesOpen = false; }, BT_GHOST, true, 0xE72B);
+    g.text(tr(L"Media și maximul pe durata fiecărui joc. Se păstrează ultimele 20 de sesiuni."), x + 140, y, w - 140, BH, T::fsSmall, 400, C(T::muted), AL_R);
+    y += BH + GAP;
+    if (g_sens.gameActive) y = gameCard(x, y, w, g_sens.curGame, true) + GAP;
+    if (g_sens.games.empty() && !g_sens.gameActive) {
+        card(x, y, w, 120);
+        g.icon(T::I::gpu, x + PAD, y + 18, 28, 30, 22, C(T::muted));
+        g.text(tr(L"Nicio sesiune de joc încă"), x + PAD + 40, y + 18, w - 2 * PAD - 40, 30, T::fsTitle, 700, C(T::text));
+        g.text(tr(L"O sesiune începe singură când placa video lucrează peste 50% mai mult de un minut și se încheie după 2 minute de pauză. Sesiunile mai scurte de 5 minute nu se păstrează. Rezumatul apare aici și ca notificare."),
+               x + PAD + 40, y + 52, w - 2 * PAD - 40, 60, T::fsSmall, 400, C(T::muted), AL_L | TX_WRAP | TX_TOP);
+        return y + 120;
+    }
+    for (auto& s : g_sens.games) y = gameCard(x, y, w, s, false) + GAP;
+    return y - GAP;
+}
+
 // restarturile si erorile grave din ultimele 30 de zile (jurnalul System al Windows)
 struct EvInfo { wstring title, detail; uint32_t col; wchar_t ic; };
 EvInfo evInfo(const SysEvent& e) {
@@ -1364,7 +1434,7 @@ void paint() {
     float ty = TOP + 14;
     for (int i = 0; i < TB_COUNT; i++) {
         bool sel = i == tab;
-        bool hv = region(12, ty, sw - 24, 40, [i] { tab = i; aboutOpen = false; diagOpen = false; });
+        bool hv = region(12, ty, sw - 24, 40, [i] { tab = i; aboutOpen = false; diagOpen = false; gamesOpen = false; });
         if (sel) {
 
             g.fill(12, ty, sw - 24, 40, C(T::accent), 10);
@@ -1418,6 +1488,10 @@ void paint() {
         float dw = std::max(220.f, g.textW(tr(L"Ce poți optimiza"), T::fsBody, 600) + 56);
         button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"Ce poți optimiza"), [] { diagOpen = true; }, BT_ACCENT, true, T::I::tip);
     }
+    if (tab == TB_GPU && !gamesOpen) {
+        float dw = std::max(200.f, g.textW(tr(L"Sesiuni de joc"), T::fsBody, 600) + 56);
+        button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"Sesiuni de joc"), [] { gamesOpen = true; }, BT_ACCENT, true, T::I::gpu);
+    }
 
     // continut derulabil
     float top = CONTENT_TOP;
@@ -1430,7 +1504,7 @@ void paint() {
     switch (tab) {
         case TB_OVERVIEW: end = diagOpen ? drawDiag(x, y0, cw, ah) : drawOverview(x, y0, cw, ah); break;
         case TB_CPU: end = drawCpu(x, y0, cw, ah); break;
-        case TB_GPU: end = drawGpu(x, y0, cw, ah); break;
+        case TB_GPU: end = gamesOpen ? drawGames(x, y0, cw, ah) : drawGpu(x, y0, cw, ah); break;
         case TB_STOR: end = drawStorage(x, y0, cw, ah); break;
         case TB_SENS: end = drawSensors(x, y0, cw, ah); break;
         case TB_PROC: end = drawProcs(x, y0, cw, ah); break;

@@ -392,6 +392,23 @@ const Tr TABLE[] = {
 {L"Actualizează driverul plăcii video; dacă se repetă în jocuri, verifică temperatura și consumul plăcii.", L"Update the graphics driver; if it happens again in games, check the card's temperature and power.", L"Обновите драйвер видеокарты; если повторяется в играх, проверьте её температуру и потребление."},
 {L"Windows a pornit și s-a oprit normal. Detalii în tabul Sistem.", L"Windows started and shut down normally. Details on the System tab.", L"Windows запускался и выключался нормально. Подробности на вкладке «Система»."},
 {L"Stabilitate", L"Stability", L"Стабильность"},
+{L"  ·  GPU max %.0f °C", L"  ·  GPU max %.0f °C", L"  ·  GPU макс. %.0f °C"},
+{L"  ·  CPU max %.0f °C", L"  ·  CPU max %.0f °C", L"  ·  CPU макс. %.0f °C"},
+{L"Placa video și-a redus frecvența din cauza temperaturii %.0f%% din timp.", L"The graphics card slowed down because of heat %.0f%% of the time.", L"Видеокарта снижала частоту из-за температуры %.0f%% времени."},
+{L"Sesiune de joc încheiată", L"Gaming session ended", L"Игровая сессия завершена"},
+{L"Sesiune de joc încheiată: %s", L"Gaming session ended: %s", L"Игровая сессия завершена: %s"},
+{L"Joc necunoscut", L"Unknown game", L"Неизвестная игра"},
+{L"în desfășurare  ·  de %s", L"in progress  ·  for %s", L"идёт  ·  уже %s"},
+{L"medie ", L"average ", L"среднее "},
+{L"Nu se știe dacă placa video și-a redus frecvența (lipsesc datele de la driverul NVIDIA).", L"Unknown whether the graphics card slowed down (no data from the NVIDIA driver).", L"Неизвестно, снижала ли видеокарта частоту (нет данных от драйвера NVIDIA)."},
+{L"Curăță praful, verifică aerisirea carcasei sau curba ventilatoarelor plăcii.", L"Clean out the dust, check the case airflow or the card's fan curve.", L"Очистите от пыли, проверьте вентиляцию корпуса или кривую вентиляторов видеокарты."},
+{L"A atins limita de consum %.0f%% din timp.", L"It hit its power limit %.0f%% of the time.", L"Упиралась в лимит потребления %.0f%% времени."},
+{L"E normal când jocul cere tot ce poate placa; nu e o problemă.", L"That's normal when the game asks for everything the card has; not a problem.", L"Это нормально, когда игра требует от видеокарты максимум; это не проблема."},
+{L"Placa video a mers la viteza ei, fără limitări de temperatură.", L"The graphics card ran at full speed, with no heat limits.", L"Видеокарта работала на своей скорости, без ограничений по температуре."},
+{L"Media și maximul pe durata fiecărui joc. Se păstrează ultimele 20 de sesiuni.", L"Average and maximum for each game. The last 20 sessions are kept.", L"Среднее и максимум за каждую игру. Хранятся последние 20 сессий."},
+{L"Nicio sesiune de joc încă", L"No gaming sessions yet", L"Игровых сессий пока нет"},
+{L"O sesiune începe singură când placa video lucrează peste 50% mai mult de un minut și se încheie după 2 minute de pauză. Sesiunile mai scurte de 5 minute nu se păstrează. Rezumatul apare aici și ca notificare.", L"A session starts by itself when the graphics card works above 50% for more than a minute and ends after a 2-minute pause. Sessions shorter than 5 minutes aren't kept. The summary shows up here and as a notification.", L"Сессия начинается сама, когда видеокарта загружена более чем на 50% дольше минуты, и заканчивается после 2 минут паузы. Сессии короче 5 минут не сохраняются. Итог появляется здесь и в уведомлении."},
+{L"Sesiuni de joc", L"Gaming sessions", L"Игровые сессии"},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

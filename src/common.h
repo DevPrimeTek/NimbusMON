@@ -22,6 +22,7 @@
 using std::wstring;
 
 #define WM_APP_TICK (WM_APP + 1)
+#define WM_APP_GAME (WM_APP + 9)  // s-a incheiat o sesiune de joc (pentru notificare)
 #define WM_APP_LOG  (WM_APP + 2)
 #define WM_APP_TRAY (WM_APP + 3)
 #define WM_APP_SHOW (WM_APP + 4)

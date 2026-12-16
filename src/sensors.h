@@ -76,6 +76,17 @@ struct SysEvent {
 };
 std::vector<SysEvent> readSysEvents(int days);
 
+// sesiunile de joc (games.cpp): media si maximul pe durata jocului
+enum { GS_CPU, GS_GPU, GS_GPUT, GS_CPUT, GS_GPUW, GS_VRAM, GS_RAM, GS_N };
+struct GameSession {
+    int64_t start = 0;  // secunde de la 1.1.1970
+    int dur = 0;        // secunde
+    std::wstring exe;   // programul aflat cel mai des in prim-plan ("" = necunoscut)
+    float avg[GS_N], mx[GS_N];
+    int thermalSec = 0, powerSec = 0, knownSec = 0;  // secunde cu frecventa redusa (temperatura / consum) din cele stiute
+    GameSession() { for (int i = 0; i < GS_N; i++) avg[i] = mx[i] = NAN; }
+};
+
 // istoric lung: o valoare pe minut (media si maximul) pentru fiecare HistId, 7 zile, salvat pe disc (history.cpp)
 struct LongHist {
     static const int SLOTS = 7 * 24 * 60;
@@ -111,6 +122,13 @@ public:
     bool gpuProcsOk = false;        // contoarele "GPU Engine" exista pe acest sistem
     float gpuEng[GPU_ENG_COUNT] = {NAN, NAN, NAN, NAN};  // incarcarea pe parti ale placii video, NAN = nu exista
     std::vector<LhmRow> lhm;
+    std::vector<GameSession> games;  // ultimele 20, cele mai noi primele
+    GameSession curGame;             // sesiunea in desfasurare (valabila cand gameActive)
+    std::atomic<bool> gameActive{false};
+    std::wstring gamesPath;          // %APPDATA%\NimbusMON\games.txt
+    bool gameTick(const float* v, bool detailed, unsigned long long throttle, uint64_t nowMs);
+    void loadGames();
+    void saveGames();
     std::vector<SysEvent> events;  // ultimele 30 de zile, cele mai noi primele
     bool eventsReady = false;
     SysInfo sys;

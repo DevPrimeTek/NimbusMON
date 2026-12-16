@@ -87,11 +87,11 @@ struct NState { uint64_t since = 0, clearSince = 0; bool sent = false; };
 std::map<wstring, NState> nstate;
 uint64_t lastNotify = 0;
 
-void showNotification(const wstring& title, const wstring& text) {
+void showNotification(const wstring& title, const wstring& text, bool warning = true) {
     nid.uFlags = NIF_INFO;
     wcsncpy_s(nid.szInfoTitle, title.c_str(), _TRUNCATE);
     wcsncpy_s(nid.szInfo, text.c_str(), _TRUNCATE);
-    nid.dwInfoFlags = NIIF_WARNING | NIIF_RESPECT_QUIET_TIME;
+    nid.dwInfoFlags = (warning ? NIIF_WARNING : NIIF_INFO) | NIIF_RESPECT_QUIET_TIME;
     Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
 
@@ -208,6 +208,18 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             notifyCheck();
             return 0;
         }
+        case WM_APP_GAME:  // rezumatul sesiunii de joc abia incheiate
+            if (g_set.notify) {
+                GameSession s;
+                { Sensors::Shared sh(g_sens); if (!g_sens.games.empty()) s = g_sens.games[0]; }
+                if (!s.start) return 0;
+                wstring t = fmtDur((uint64_t)s.dur);
+                if (!std::isnan(s.mx[GS_GPUT])) t += F(tr(L"  ·  GPU max %.0f °C"), s.mx[GS_GPUT]);
+                if (!std::isnan(s.mx[GS_CPUT])) t += F(tr(L"  ·  CPU max %.0f °C"), s.mx[GS_CPUT]);
+                if (s.knownSec && s.thermalSec * 20 >= s.knownSec) t += L"\n" + F(tr(L"Placa video și-a redus frecvența din cauza temperaturii %.0f%% din timp."), 100.f * s.thermalSec / s.knownSec);
+                showNotification(s.exe.empty() ? wstring(tr(L"Sesiune de joc încheiată")) : F(tr(L"Sesiune de joc încheiată: %s"), s.exe.c_str()), t, false);
+            }
+            return 0;
         case WM_APP_TRAY:
             switch (LOWORD(lp)) {
                 case WM_LBUTTONUP: case NIN_SELECT: case NIN_KEYSELECT: case NIN_BALLOONUSERCLICK: showMain(); break;
@@ -370,7 +382,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
     addTray();
 
     g_sens.notify = g_host;
-    if (!iniPath.empty()) g_sens.histPath = iniPath.substr(0, iniPath.rfind(L'\\')) + L"\\history.bin";
+    if (!iniPath.empty()) {
+        wstring dir = iniPath.substr(0, iniPath.rfind(L'\\'));
+        g_sens.histPath = dir + L"\\history.bin";
+        g_sens.gamesPath = dir + L"\\games.txt";
+        g_sens.loadGames();
+    }
     g_sens.start();
     // prima citire a partitiilor, ca widget-urile sa aiba inaltimea corecta
     Sleep(50);

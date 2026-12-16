@@ -855,7 +855,8 @@ void Sensors::loop() {
         kmt.read(L.gpu);
         // procesul NVML ruleaza doar cat e deschis tabul GPU (+15 s, ca sa nu fie repornit la fiecare
         // schimbare de tab); in rest consumul in W se estimeaza din procentul driverului, calibrat cu NVML
-        if (wantDetail.load()) nvLinger = now + 15000;
+        // si cat dureaza o sesiune de joc, ca rezumatul sa stie daca placa si-a redus frecventa
+        if (wantDetail.load() || gameActive.load()) nvLinger = now + 15000;
         bool wantNv = now < nvLinger;
         if (!kmt.ok && !nvTried) { nv.init(); nvTried = true; }  // fara D3DKMT: NVML direct, permanent
         if (nv.ok) nv.read(L.gpu);
@@ -913,7 +914,13 @@ void Sensors::loop() {
                                live.diskR, live.diskW, live.netRx, live.netTx, live.freq, g.clockMem, live.diskAct};
         for (int i = 0; i < H_COUNT; i++) { hist[i].push(vals[i]); stat[i].add(vals[i]); }
         longHist.add(vals);
+        float gv[GS_N] = {live.cpu, g.util, g.temp, live.cpuTemp, g.powerW, vals[H_VRAM], live.memPct()};
+        bool gameEnded = gameTick(gv, g.detailed, g.throttle, GetTickCount64());
         ReleaseSRWLockExclusive(&lk);
+        if (gameEnded) {
+            { Shared sh(*this); saveGames(); }
+            if (notify) PostMessageW(notify, WM_APP_GAME, 0, 0);
+        }
 
         if (notify) PostMessageW(notify, WM_APP_TICK, 0, 0);
         // istoricul lung pe disc, la 10 minute (interfata doar citeste, deci ajunge lock-ul partajat)
