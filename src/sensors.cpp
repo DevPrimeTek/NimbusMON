@@ -14,6 +14,8 @@
 #include <winioctl.h>
 #include <setupapi.h>
 #include <batclass.h>
+#include <tlhelp32.h>
+#include <map>
 
 Sensors g_sens;
 
@@ -384,6 +386,98 @@ struct Battery {
         }
     }
 } battery;
+
+// =================================================================== procese pe placa video
+// Contoarele "GPU Engine" (ca in Task Manager): o instanta per proces si motor, de forma
+// pid_1234_luid_0x00000000_0x0000D1B2_phys_0_eng_0_engtype_3D. Pentru fiecare proces se aduna
+// motoarele de acelasi tip si se ia tipul cel mai ocupat. Se numara doar placa video urmarita (LUID-ul ei),
+// ca pe laptop sa nu apara programele care merg pe placa integrata. Interogare separata, colectata
+// doar cat e deschis tabul GPU: pe sisteme cu multe procese are sute de instante.
+struct GpuProcSampler {
+    PDH_HQUERY q = nullptr;
+    PDH_HCOUNTER c = 0;
+    bool tried = false, ok = false;
+    std::vector<BYTE> buf;
+    std::map<DWORD, wstring> names;
+    bool init() {
+        if (tried) return ok;
+        tried = true;
+        if (PdhOpenQueryW(nullptr, 0, &q) != ERROR_SUCCESS) return false;
+        if (PdhAddEnglishCounterW(q, L"\\GPU Engine(*)\\Utilization Percentage", 0, &c) != ERROR_SUCCESS) { PdhCloseQuery(q); q = nullptr; return false; }
+        PdhCollectQueryData(q);
+        return ok = true;
+    }
+    wstring nameOf(DWORD pid) {
+        auto it = names.find(pid);
+        if (it != names.end()) return it->second;
+        wstring n;
+        if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+            wchar_t p[MAX_PATH]; DWORD sz = MAX_PATH;
+            if (QueryFullProcessImageNameW(h, 0, p, &sz)) { const wchar_t* s = wcsrchr(p, L'\\'); n = s ? s + 1 : p; }
+            CloseHandle(h);
+        }
+        if (n.empty()) {
+            // procesele protejate (dwm, csrss, System) nu se pot deschide fara administrator: numele vine din lista proceselor
+            HANDLE sn = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if (sn != INVALID_HANDLE_VALUE) {
+                PROCESSENTRY32W pe{sizeof pe};
+                for (BOOL m = Process32FirstW(sn, &pe); m; m = Process32NextW(sn, &pe))
+                    if (pe.th32ProcessID == pid) { n = pe.szExeFile; break; }
+                CloseHandle(sn);
+            }
+        }
+        if (n.empty()) n = F(L"PID %u", pid);
+        return names[pid] = n;
+    }
+    // eng: incarcarea pe parti ale placii (GPU_ENG_*); NAN = partea nu exista. Pentru fiecare motor se aduna
+    // procesele, apoi pe grupa se ia motorul cel mai ocupat (ca graficele din Task Manager).
+    void sample(LUID luid, std::vector<GpuProc>& out, float* eng) {
+        out.clear();
+        for (int k = 0; k < GPU_ENG_COUNT; k++) eng[k] = NAN;
+        if (!init() || PdhCollectQueryData(q) != ERROR_SUCCESS) return;
+        DWORD sz = 0, n = 0;
+        if (PdhGetFormattedCounterArrayW(c, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &sz, &n, nullptr) != PDH_MORE_DATA) return;
+        buf.resize(sz);
+        auto* it = (PDH_FMT_COUNTERVALUE_ITEM_W*)buf.data();
+        if (PdhGetFormattedCounterArrayW(c, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &sz, &n, it) != ERROR_SUCCESS) return;
+        wchar_t want[64];
+        swprintf_s(want, L"luid_0x%08X_0x%08X", (unsigned)luid.HighPart, (unsigned)luid.LowPart);
+        std::map<std::pair<DWORD, wstring>, double> sum;  // (pid, tip motor) -> procent
+        std::map<wstring, double> perEng;                  // motor (phys_0_eng_3_engtype_3D) -> procent
+        for (DWORD i = 0; i < n; i++) {
+            const wchar_t* nm = it[i].szName;
+            if (it[i].FmtValue.CStatus != PDH_CSTATUS_VALID_DATA) continue;
+            if ((luid.LowPart || luid.HighPart) && !wcsstr(nm, want)) continue;
+            if (wcsncmp(nm, L"pid_", 4)) continue;
+            const wchar_t* et = wcsstr(nm, L"engtype_");
+            if (const wchar_t* ph = wcsstr(nm, L"phys_")) perEng[ph] += it[i].FmtValue.doubleValue;
+            if (it[i].FmtValue.doubleValue <= 0) continue;
+            sum[{(DWORD)_wtoi(nm + 4), et ? wstring(et + 8) : wstring()}] += it[i].FmtValue.doubleValue;
+        }
+        std::map<DWORD, GpuProc> best;
+        for (auto& [k, v] : sum) {
+            auto& b = best[k.first];
+            if (v > b.util) { b.pid = k.first; b.util = (float)std::min(100.0, v); b.engine = k.second; }
+        }
+        for (auto& [pid, b] : best)
+            if (pid && b.util >= 0.1f) { b.name = nameOf(pid); out.push_back(b); }
+        for (auto& [k, v] : perEng) {
+            const wchar_t* et = wcsstr(k.c_str(), L"engtype_");
+            if (!et) continue;
+            wstring t = et + 8;
+            for (auto& ch : t) ch = towlower(ch);
+            int gi = t == L"3d" ? GPU_ENG_3D
+                   : t.rfind(L"compute", 0) == 0 || t.rfind(L"cuda", 0) == 0 ? GPU_ENG_COMPUTE
+                   : t.rfind(L"video", 0) == 0 ? GPU_ENG_VIDEO
+                   : t.rfind(L"copy", 0) == 0 ? GPU_ENG_COPY : -1;
+            if (gi < 0) continue;
+            float u = (float)std::clamp(v, 0.0, 100.0);
+            eng[gi] = std::isnan(eng[gi]) ? u : std::max(eng[gi], u);
+        }
+        std::sort(out.begin(), out.end(), [](const GpuProc& a, const GpuProc& b) { return a.util > b.util; });
+        if (names.size() > 2000) names.clear();
+    }
+} gpuProcSampler;
 
 // =================================================================== PDH
 struct Pdh {
@@ -789,6 +883,10 @@ void Sensors::loop() {
         }
         bool doProcs = wantProcs.load() && (tick % 2 == 0);
         if (doProcs) procSampler.sample(procTmp);
+        std::vector<GpuProc> gpTmp;
+        bool doGpuProcs = wantDetail.load() && kmt.ok;
+        float engTmp[GPU_ENG_COUNT];
+        if (doGpuProcs) gpuProcSampler.sample(kmt.luid, gpTmp, engTmp);
         bool doParts = tick % 10 == 1;
         if (doParts) readPartitions(partTmp);
 
@@ -802,6 +900,7 @@ void Sensors::loop() {
         else if (!std::isnan(L.acpiTemp)) { L.cpuTemp = L.acpiTemp; L.tempSrc = 1; }
         live = std::move(L);
         if (doProcs) procs.swap(procTmp);
+        if (doGpuProcs) { gpuProcs.swap(gpTmp); gpuProcsOk = gpuProcSampler.ok; std::copy(engTmp, engTmp + GPU_ENG_COUNT, gpuEng); }
         if (doParts) parts.swap(partTmp);
         const GpuInfo& g = live.gpu;
         float vals[H_COUNT] = {live.cpu, live.memPct(), g.util, g.temp, live.cpuTemp, g.powerW,

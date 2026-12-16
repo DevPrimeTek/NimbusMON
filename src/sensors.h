@@ -35,6 +35,8 @@ struct DiskHealth {
 };
 
 struct ProcRow { DWORD pid; wstring name; float cpu; uint64_t mem; DWORD threads; };
+struct GpuProc { DWORD pid; wstring name; float util; wstring engine; };  // procese care folosesc placa video (tabul GPU)
+enum { GPU_ENG_3D, GPU_ENG_COMPUTE, GPU_ENG_VIDEO, GPU_ENG_COPY, GPU_ENG_COUNT };  // parti ale placii video (contoarele "GPU Engine")
 struct LhmRow { wstring hw, group, name, value, mn, mx; };
 struct RamModule { wstring slot, maker, part; uint32_t mb = 0, speed = 0, cfgSpeed = 0; };
 
@@ -72,6 +74,9 @@ public:
     std::vector<Partition> parts;
     std::vector<DiskHealth> disks;
     std::vector<ProcRow> procs;
+    std::vector<GpuProc> gpuProcs;  // doar cat e deschis tabul GPU
+    bool gpuProcsOk = false;        // contoarele "GPU Engine" exista pe acest sistem
+    float gpuEng[GPU_ENG_COUNT] = {NAN, NAN, NAN, NAN};  // incarcarea pe parti ale placii video, NAN = nu exista
     std::vector<LhmRow> lhm;
     SysInfo sys;
     bool sysReady = false, disksReady = false, lhmOk = false;

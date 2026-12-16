@@ -163,7 +163,8 @@ bool listWheel(float x, float y, float d) {
 }
 
 void chartCard(float x, float y, float w, float h, const wchar_t* title, std::initializer_list<int> ids,
-               std::initializer_list<uint32_t> cols, std::initializer_list<const wchar_t*> labels, float ymax, ValFmt vf) {
+               std::initializer_list<uint32_t> cols, std::initializer_list<const wchar_t*> labels, float ymax, ValFmt vf,
+               const ValFmt* vfs = nullptr) {
     card(x, y, w, h);
     if (!visible(y, h)) return;
     g.text(title, x + PAD, y + PAD - 2, w * 0.4f, 22, T::fsTitle, 700, C(T::text));
@@ -174,7 +175,7 @@ void chartCard(float x, float y, float w, float h, const wchar_t* title, std::in
     n = 0; for (auto l : labels) ls[n++] = l;
     float lx = x + w - PAD;
     for (int i = n - 1; i >= 0; i--) {
-        wstring t = wstring(ls[i]) + L"  " + fmtVal(rs[i]->last(), vf);
+        wstring t = wstring(ls[i]) + L"  " + fmtVal(rs[i]->last(), vfs ? vfs[i] : vf);
         float tw = g.textW(t, T::fsSmall, 600);
         g.text(t, lx - tw, y + PAD - 2, tw + 2, 22, T::fsSmall, 600, C(cs[i]));
         g.circle(lx - tw - 9, y + PAD + 9, 4, C(cs[i]));
@@ -185,7 +186,7 @@ void chartCard(float x, float y, float w, float h, const wchar_t* title, std::in
     int gl = ah < 110 ? 2 : 4;  // grafic mic: mai putine etichete
     for (int i = 0; i <= gl; i++) {
         float v = top * (1 - float(i) / gl);
-        wstring t = vf == VF_RATE ? fmtRate(v) : vf == VF_PCT ? F(L"%.0f%%", v) : vf == VF_DEG ? F(L"%.0f°", v) : vf == VF_W ? F(L"%.0f W", v) : F(L"%.0f", v);
+        wstring t = vfs ? F(L"%.0f", v) : vf == VF_RATE ? fmtRate(v) : vf == VF_PCT ? F(L"%.0f%%", v) : vf == VF_DEG ? F(L"%.0f°", v) : vf == VF_W ? F(L"%.0f W", v) : F(L"%.0f", v);
         g.text(t, x + 4, ay + ah * i / gl - 9, 44 + PAD, 18, T::fsTiny, 400, C(T::muted), AL_R);
     }
     g.line(ax, ay + ah, ax + aw, ay + ah, C(T::grid), 1);
@@ -263,10 +264,12 @@ float drawOverview(float x, float y, float w, float h) {
     float c3 = (w - 2 * GAP) / 3;
     int nP = L.bat.present ? 4 : 3;
     float cP = (w - (nP - 1) * GAP) / nP;
-    struct P { wchar_t ic; uint32_t ic_c; const wchar_t* t; wstring v; uint32_t vc; wstring sub; } ps[4] = {
+        wstring cpuFan = std::isnan(L.cpuFanRpm) ? wstring() : L.cpuFanRpm > 0 ? F(L"%.0f RPM", L.cpuFanRpm) : wstring(tr(L"ventilator oprit"));
+    // subShort: varianta scurta a subtitlului, folosita cand cardul e prea ingust pentru cea lunga
+    struct P { wchar_t ic; uint32_t ic_c; const wchar_t* t; wstring v; uint32_t vc; wstring sub, subShort; } ps[4] = {
         {T::I::chip, T::cTempCpu, L"CPU", fmtVal(L.cpuTemp, VF_DEG), levelRgb(L.tempSrc == 2 ? L.cpuTemp : NAN, 80, 90, T::cTempCpu),
          wstring(L.tempSrc == 2 ? tr(L"senzor nucleu") : L.tempSrc == 1 ? tr(L"zonă ACPI") : tr(L"indisponibil")) +
-             (std::isnan(L.cpuFanRpm) ? wstring() : L"  ·  " + (L.cpuFanRpm > 0 ? F(L"%.0f RPM", L.cpuFanRpm) : wstring(tr(L"ventilator oprit"))))},
+             (cpuFan.empty() ? wstring() : L"  ·  " + cpuFan), cpuFan},
         {T::I::gpu, T::cTempGpu, L"GPU", fmtVal(gp.temp, VF_DEG), levelRgb(gp.temp, 80, 87, T::cWrite), gp.ok ? tr(L"ventilator ") + fanText(gp) : wstring()},
         {T::I::bolt, T::cPower, tr(L"Consum"), powerText(gp), T::cPower,
          !std::isnan(gp.powerLimitW) ? F(tr(L"limită %.0f W"), gp.powerLimitW) : wstring(tr(L"placa video"))},
@@ -276,12 +279,15 @@ float drawOverview(float x, float y, float w, float h) {
         card(px, y, c3, h2);
         iconBadge(px + PAD, y + 17, 44, ps[i].ic, ps[i].ic_c);
         g.text(ps[i].t, px + PAD + 58, y + 14, 120, 22, T::fsBody, 600, C(T::text));
-        // subtitlul ia tot ce lasa valoarea mare; daca nici asa nu incape, valoarea se micsoreaza (pana la 40% din card pentru subtitlu)
-        float subW = std::min(g.textW(ps[i].sub, T::fsSmall, 400), c3 * 0.4f);
+        // subtitlul ia tot ce lasa valoarea mare; daca nici asa nu incape, valoarea se micsoreaza (pana la 55% din card pentru subtitlu)
+        wstring sub = ps[i].sub;
+        if (!ps[i].subShort.empty() &&
+            g.textW(sub, T::fsSmall, 400) + 4 > c3 - 2 * PAD - 58 - g.textW(ps[i].v, T::fsHuge - 8, 700, FT_DISPLAY) - 16) sub = ps[i].subShort;
+        float subW = std::min(g.textW(sub, T::fsSmall, 400) + 4, c3 * 0.55f);
         // valoarea mare se micsoreaza pe ferestre inguste ca sa nu acopere subtitlul
         float vfs = T::fsHuge;
-        while (vfs > 18 && g.textW(ps[i].v, vfs, 700, FT_DISPLAY) > c3 - PAD - 58 - std::max(subW, 60.f) - 20) vfs -= 2;
-        g.text(ps[i].sub, px + PAD + 58, y + 38, c3 - PAD - 58 - g.textW(ps[i].v, vfs, 700, FT_DISPLAY) - 12, 22, T::fsSmall, 400, C(T::muted));
+        while (vfs > 18 && g.textW(ps[i].v, vfs, 700, FT_DISPLAY) > c3 - 2 * PAD - 58 - std::max(subW, 60.f) - 16) vfs -= 2;
+        g.text(sub, px + PAD + 58, y + 38, c3 - 2 * PAD - 58 - g.textW(ps[i].v, vfs, 700, FT_DISPLAY) - 16, 22, T::fsSmall, 400, C(T::muted));
         g.text(ps[i].v, px + c3 * 0.3f, y, c3 * 0.7f - PAD, h2, vfs, 700, C(ps[i].vc), AL_R, FT_DISPLAY);
     }
     y += h2 + GAP;
@@ -416,6 +422,68 @@ float drawCpu(float x, float y, float w, float h) {
     return y + hk;
 }
 
+// min / medie / max pe ultimele 5 minute (aceeasi fereastra ca graficul)
+wstring statLine(int id, ValFmt vf) {
+    auto& r = g_sens.hist[id];
+    float mn = INFINITY, mx = -INFINITY; double s = 0; int k = 0;
+    for (int i = 0; i < r.count; i++) {
+        float v = r.at(i);
+        if (std::isnan(v)) continue;
+        mn = std::min(mn, v); mx = std::max(mx, v); s += v; k++;
+    }
+    return k ? F(tr(L"min %s   ·   medie %s   ·   max %s"), fmtVal(mn, vf).c_str(), fmtVal(float(s / k), vf).c_str(), fmtVal(mx, vf).c_str()) : wstring(L"—");
+}
+
+// card cu o valoare: titlu, valoarea mare, o bara (frac NaN = fara bara) si pana la doua randuri de detalii
+void valCard(float x, float y, float w, float h, const wstring& title, const wstring& val, uint32_t vc, const wstring& side,
+             float frac, uint32_t barCol, const wstring& l1, const wstring& l2) {
+    card(x, y, w, h);
+    if (!visible(y, h)) return;
+    g.text(title, x + PAD, y + PAD - 2, w - 2 * PAD, 20, T::fsBody, 700, C(T::text));
+    g.text(val, x + PAD, y + PAD + 22, w * 0.6f, 40, T::fsBig, 700, C(vc), 0, FT_DISPLAY);
+    if (!side.empty()) g.text(side, x + w * 0.4f, y + PAD + 22, w * 0.6f - PAD, 40, T::fsSmall, 400, C(T::muted), AL_R);
+    float ly = y + PAD + 72;
+    if (!std::isnan(frac)) { g.bar(x + PAD, ly, w - 2 * PAD, 8, std::clamp(frac, 0.f, 1.f), C(barCol), C(T::track)); ly += 22; }
+    if (!l1.empty()) { g.text(l1, x + PAD, ly, w - 2 * PAD, 20, T::fsSmall, 600, C(T::text)); ly += 24; }
+    if (!l2.empty()) g.text(l2, x + PAD, ly, w - 2 * PAD, 20, T::fsSmall, 600, C(T::muted));
+}
+// tipul motorului folosit de un program (din contoarele Windows "GPU Engine")
+wstring engineName(const wstring& e) {
+    if (e == L"3D") return L"3D";
+    if (e.rfind(L"VideoDecode", 0) == 0) return tr(L"decodare video");
+    if (e.rfind(L"VideoEncode", 0) == 0) return tr(L"codare video");
+    if (e.rfind(L"Compute", 0) == 0) return tr(L"calcul");
+    if (e.rfind(L"Copy", 0) == 0) return tr(L"copiere");
+    return e;
+}
+
+// de ce placa video nu merge la frecventa maxima, explicat simplu (motivele vin de la driverul NVIDIA)
+struct Why { int lvl; wstring head, body; };
+Why gpuSpeedWhy(const GpuInfo& gp) {
+    auto t = gp.throttle;
+    float tc = gp.temp, u = gp.util;
+    bool idle = (t & 0x1) || (!std::isnan(u) && u < 30);
+    if (!gp.detailed) {
+        if (idle) return {0, tr(L"În repaus"), tr(L"Are puțin de lucru, așa că își scade singură frecvența și consumul. E normal și economisește energie.")};
+        return {0, tr(L"Lucrează"), tr(L"Motivele exacte pentru care își reduce frecvența le dă doar driverul NVIDIA; se încarcă în câteva secunde.")};
+    }
+    if (t & (0x8 | 0x80))
+        return {2, tr(L"Încetinire de urgență"), tr(L"Placa video și-a redus brusc frecvența la semnalul plăcii de bază sau al sursei. Verifică alimentatorul, cablurile de alimentare și temperatura.")};
+    bool hot = !std::isnan(tc) && tc >= 80;
+    if ((t & 0x40) || ((t & 0x20) && hot))
+        return {!std::isnan(tc) && tc >= 87 ? 2 : 1, tr(L"Limitată de temperatură"),
+                F(tr(L"La %.0f °C își reduce frecvența ca să nu se supraîncălzească. Curăță praful, verifică ventilatoarele și nu bloca aerisirile."), tc)};
+    if (idle)
+        return {0, tr(L"În repaus"), tr(L"Are puțin de lucru, așa că își scade singură frecvența și consumul. E normal și economisește energie.") +
+                                         wstring((t & 0x20) ? tr(L" Limita termică raportată de driver e doar preventivă la această temperatură.") : L"")};
+    if (t & 0x4)
+        return {0, tr(L"Limitată de consum"), (std::isnan(gp.powerLimitW) ? wstring(tr(L"Folosește tot consumul permis.")) : F(tr(L"Folosește tot consumul permis (%.0f W)."), gp.powerLimitW)) +
+                                                  tr(L" E normal sub sarcină. Pe laptop, modul de performanță al producătorului poate permite mai mult.")};
+    if (t & 0x20)
+        return {0, tr(L"Limită termică preventivă"), F(tr(L"Driverul ține frecvența puțin mai jos, deși placa are doar %.0f °C. Nu e o problemă."), tc)};
+    return {0, tr(L"Merge la viteză maximă"), tr(L"Nimic nu o limitează acum.")};
+}
+
 float drawGpu(float x, float y, float w, float h) {
     auto& gp = g_sens.live.gpu;
     if (!gp.ok) {
@@ -425,8 +493,7 @@ float drawGpu(float x, float y, float w, float h) {
         return y + 80;
     }
     wstring thr; throttleText(gp.throttle, thr);
-    float hh = 168, mh = h < 700 ? 110.f : 126.f, vh = 96;
-    float hc = std::max(140.f, h - hh - mh - vh - 3 * GAP);
+    const float hh = 168;
     card(x, y, w, hh);
     g.gpuArt(x + 20, y + 34, 220, 100);
     float tx = x + 270, tw = w - 270 - PAD;
@@ -449,26 +516,76 @@ float drawGpu(float x, float y, float w, float h) {
     if (!gp.detailed) g.text(tr(L"Se încarcă detaliile NVIDIA (driver, PCIe, limitări)…"), tx, y + hh - 26, tw, 18, T::fsTiny, 400, C(T::muted));
     y += hh + GAP;
 
+    // rand 1: viteza, temperatura, consum
+    const float r1 = 196, r2 = 206;
+    float hc = std::max(200.f, h - hh - r1 - r2 - 3 * GAP);
     float c3 = (w - 2 * GAP) / 3;
-    uint32_t uc = loadCol(gp.util, T::cGpu);
-    metricCard(x, y, c3, mh, tr(L"Încărcare"), fmtVal(gp.util, VF_PCT), uc, std::isnan(gp.memUtil) ? wstring() : F(tr(L"controler memorie %.0f%%"), gp.memUtil), H_GPU, uc, 100);
-    metricCard(x + c3 + GAP, y, c3, mh, tr(L"Temperatură"), fmtVal(gp.temp, VF_DEG), levelRgb(gp.temp, 80, 87, T::cWrite), L"", H_GPUT, T::cWrite, 100);
-    metricCard(x + 2 * (c3 + GAP), y, c3, mh, tr(L"Consum"), powerText(gp), T::cPower,
-               std::isnan(gp.powerLimitW) ? wstring() : F(tr(L"din %.0f W"), gp.powerLimitW), H_GPUW, T::cPower, 0);
-    y += mh + GAP;
+    {   // viteza: frecventa acum fata de maxim si de ce nu merge la maxim, in cuvinte simple
+        card(x, y, c3, r1);
+        g.text(tr(L"Viteza plăcii video"), x + PAD, y + PAD - 2, c3 - 2 * PAD, 20, T::fsBody, 700, C(T::text));
+        bool hasClk = !std::isnan(gp.clockGr) && gp.clockGrMax > 0;
+        g.text(std::isnan(gp.clockGr) ? wstring(L"—") : F(L"%.0f MHz", gp.clockGr), x + PAD, y + PAD + 22, c3 * 0.6f, 40, T::fsBig, 700, C(T::cGpu), 0, FT_DISPLAY);
+        if (hasClk) {
+            g.text(F(tr(L"din %.0f MHz"), gp.clockGrMax), x + c3 * 0.4f, y + PAD + 22, c3 * 0.6f - PAD, 40, T::fsSmall, 400, C(T::muted), AL_R);
+            g.bar(x + PAD, y + PAD + 72, c3 - 2 * PAD, 8, std::min(1.f, gp.clockGr / gp.clockGrMax), C(T::cGpu), C(T::track));
+        }
+        Why why = gpuSpeedWhy(gp);
+        uint32_t col = why.lvl == 2 ? T::bad : why.lvl == 1 ? T::warn : T::ok;
+        float wy = y + PAD + 92;
+        g.icon(why.lvl ? T::I::warning : T::I::checkCircle, x + PAD, wy, 20, 20, 14, C(col));
+        g.text(why.head, x + PAD + 26, wy, c3 - 2 * PAD - 26, 20, T::fsSmall, 700, C(col));
+        g.text(why.body, x + PAD, wy + 24, c3 - 2 * PAD, y + r1 - PAD - wy - 24, T::fsSmall, 400, C(T::muted), TX_WRAP | TX_TOP);
+    }
+    valCard(x + c3 + GAP, y, c3, r1, tr(L"Temperatură"), fmtVal(gp.temp, VF_DEG), levelRgb(gp.temp, 80, 87, T::cWrite), L"",
+            std::isnan(gp.temp) ? NAN : gp.temp / 100, levelRgb(gp.temp, 80, 87, T::cWrite), tr(L"ventilator ") + fanText(gp), statLine(H_GPUT, VF_DEG));
+    valCard(x + 2 * (c3 + GAP), y, c3, r1, tr(L"Consum"), powerText(gp), T::cPower,
+            std::isnan(gp.powerLimitW) ? wstring() : F(tr(L"din %.0f W"), gp.powerLimitW),
+            std::isnan(gp.powerW) || std::isnan(gp.powerLimitW) || gp.powerLimitW <= 0 ? NAN : gp.powerW / gp.powerLimitW, T::cPower,
+            std::isnan(gp.powerW) || std::isnan(gp.powerLimitW) || gp.powerLimitW <= 0 ? wstring() : F(tr(L"%.0f%% din limită"), 100 * gp.powerW / gp.powerLimitW),
+            statLine(H_GPUW, VF_W));
+    y += r1 + GAP;
 
-    // VRAM (bara) + frecventa memorie
-    float vw = c3 * 2 + GAP;
-    card(x, y, vw, vh);
-    g.text(L"VRAM", x + PAD, y + PAD - 2, 120, 22, T::fsBody, 700, C(T::text));
-    g.text(F(L"%.1f GB / %.1f GB", gp.memUsedMB / 1024, gp.memTotalMB / 1024), x + vw - PAD - 260, y + PAD - 2, 260, 22, T::fsBody, 600, C(T::muted), AL_R);
-    g.bar(x + PAD, y + 54, vw - 2 * PAD, 12, gp.memUsedMB / gp.memTotalMB, C(T::accent), C(T::track));
-    metricCard(x + vw + GAP, y, c3, vh, tr(L"Frecvență memorie"), F(L"%.0f MHz", gp.clockMem), T::text, L"", H_GMEM, T::cRam, 0);
-    y += vh + GAP;
+    // rand 2, pe toata latimea, in doua jumatati egale: incarcarea totala (stanga), incarcarea pe parti ale placii (dreapta)
+    card(x, y, w, r2);
+    float hw = w / 2;
+    // un rand: eticheta, bara si valoarea din dreapta
+    auto loadRow = [&](float rx, float ry, float rw, const wstring& label, float frac, uint32_t col, const wstring& val) {
+        float lbw = std::min(170.f, rw * 0.36f), vw = 120;
+        g.text(label, rx, ry, lbw - 8, 24, T::fsBody, 600, C(T::text));
+        g.bar(rx + lbw, ry + 8, rw - lbw - vw - 10, 8, std::isnan(frac) ? 0 : std::clamp(frac, 0.f, 1.f), C(col), C(T::track));
+        g.text(val, rx + rw - vw, ry, vw, 24, T::fsBody, 700, C(std::isnan(frac) ? T::muted : col), AL_R);
+    };
+    const float rowH = 34, ry0 = y + PAD + 32;
+    float lx = x + PAD, lw2 = hw - 2 * PAD;
+    g.text(tr(L"Încărcare"), lx, y + PAD - 2, lw2, 20, T::fsBody, 700, C(T::text));
+    loadRow(lx, ry0, lw2, tr(L"Placa video"), gp.util / 100, loadCol(gp.util, T::cGpu), fmtVal(gp.util, VF_PCT));
+    loadRow(lx, ry0 + rowH, lw2, tr(L"Controler memorie"), gp.memUtil / 100, T::cRam, fmtVal(gp.memUtil, VF_PCT));
+    loadRow(lx, ry0 + 2 * rowH, lw2, tr(L"Memorie video"), gp.memTotalMB > 0 ? gp.memUsedMB / gp.memTotalMB : NAN, T::cVram,
+            F(L"%.1f / %.0f GB", gp.memUsedMB / 1024, gp.memTotalMB / 1024));
+    g.text(statLine(H_GPU, VF_PCT), lx, ry0 + 3 * rowH + 6, lw2, 20, T::fsSmall, 600, C(T::muted));
+    g.line(x + hw, y + PAD, x + hw, y + r2 - PAD, C(T::grid), 1);
 
-    float c2 = (w - GAP) / 2;
-    chartCard(x, y, c2, hc, tr(L"Încărcare"), {H_GPU, H_VRAM}, {T::cGpu, T::cVram}, {L"GPU", L"VRAM"}, 100, VF_PCT);
-    chartCard(x + c2 + GAP, y, c2, hc, tr(L"Temperatură"), {H_GPUT}, {T::cWrite}, {tr(L"Temp")}, 100, VF_DEG);
+    float rx2 = x + hw + PAD, rw2 = hw - 2 * PAD;
+    g.text(tr(L"Părțile plăcii video"), rx2, y + PAD - 2, rw2, 20, T::fsBody, 700, C(T::text));
+    static const wchar_t* engLabel[GPU_ENG_COUNT] = {L"3D", L"CUDA / AI", L"Video", L"Copiere"};
+    static const uint32_t engCol[GPU_ENG_COUNT] = {T::cGpu, T::cPower, T::cWrite, T::cRam};
+    int shown = 0;
+    for (int k = 0; k < GPU_ENG_COUNT; k++) {
+        float u = g_sens.gpuEng[k];
+        if (std::isnan(u)) continue;  // partea nu exista pe aceasta placa
+        // pe NVIDIA, CUDA si AI ruleaza pe aceeasi parte ca 3D cand Windows nu raporteaza o parte "Compute" separata
+        wstring lbl = k == GPU_ENG_COPY ? wstring(tr(engLabel[k]))
+                    : k == GPU_ENG_3D && std::isnan(g_sens.gpuEng[GPU_ENG_COMPUTE]) ? wstring(L"3D / CUDA") : wstring(engLabel[k]);
+        loadRow(rx2, ry0 + shown * rowH, rw2, lbl, u / 100, engCol[k], F(L"%.0f%%", u));
+        shown++;
+    }
+    if (!shown)
+        g.text(g_sens.gpuProcsOk ? tr(L"Se citește încărcarea pe părți…") : tr(L"Windows nu raportează încărcarea pe părți ale plăcii video."),
+               rx2, ry0, rw2, 24, T::fsSmall, 400, C(T::muted));    y += r2 + GAP;
+
+    // rand 3: graficul pe ultimele 5 minute
+    static const ValFmt vfs[] = {VF_PCT, VF_PCT, VF_DEG};
+    chartCard(x, y, w, hc, tr(L"Ultimele 5 minute"), {H_GPU, H_VRAM, H_GPUT}, {T::cGpu, T::cVram, T::cWrite}, {L"GPU", L"VRAM", tr(L"Temp")}, 100, VF_PCT, vfs);
     return y + hc;
 }
 
@@ -776,8 +893,8 @@ float drawSystem(float x, float y, float w, float h) {
     }
     return y + hm;
 }
-// ------------------------------------------------------------------ "De ce e lent PC-ul?" (subpagina din Prezentare)
-// Adună cauzele obișnuite din datele pe care aplicația le are deja (ultimul minut) și spune ce se poate face.
+// ------------------------------------------------------------------ "Ce poți optimiza" (subpagina din Prezentare)
+// Adună lucrurile obișnuite de optimizat din datele pe care aplicația le are deja (ultimul minut) și spune ce se poate face.
 bool diagOpen = false;
 float avgLast(int id, int n) {
     auto& r = g_sens.hist[id];
@@ -892,7 +1009,7 @@ float drawDiag(float x, float y, float w, float h) {
     card(x, y, w, sh);
     uint32_t sc = nBad ? T::bad : nWarn ? T::warn : T::ok;
     iconBadge(x + PAD, y + 13, 44, nBad || nWarn ? T::I::warning : T::I::checkCircle, sc);
-    wstring st = nBad + nWarn == 1 ? wstring(tr(L"Am găsit o cauză posibilă")) : nBad + nWarn ? F(tr(L"Am găsit %d cauze posibile"), nBad + nWarn) : wstring(tr(L"Nu am găsit o cauză evidentă"));
+    wstring st = nBad + nWarn == 1 ? wstring(tr(L"Un lucru de optimizat")) : nBad + nWarn ? F(tr(L"%d lucruri de optimizat"), nBad + nWarn) : wstring(tr(L"Nimic de optimizat acum"));
     g.text(st, x + PAD + 58, y + 12, w - 2 * PAD - 58, 24, T::fsTitle, 700, C(T::text));
     g.text(nBad + nWarn ? tr(L"Cele mai importante sunt primele. Verificările folosesc ultimul minut de date.")
                         : tr(L"Toate verificările sunt în regulă. Dacă PC-ul tot pare lent, deschide această pagină chiar când se întâmplă."),
@@ -1182,8 +1299,8 @@ void paint() {
     if (!isAdmin())
         button(x + cw - 190, TOP + 13, 190, 34, tr(L"Administrator"), [] { relaunchAdmin(); }, BT_OUTLINE, true, T::I::shield);
     if (tab == TB_OVERVIEW && !diagOpen) {
-        float dw = std::max(220.f, g.textW(tr(L"De ce e lent PC-ul?"), T::fsBody, 600) + 56);
-        button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"De ce e lent PC-ul?"), [] { diagOpen = true; }, BT_ACCENT, true, T::I::help);
+        float dw = std::max(220.f, g.textW(tr(L"Ce poți optimiza"), T::fsBody, 600) + 56);
+        button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"Ce poți optimiza"), [] { diagOpen = true; }, BT_ACCENT, true, T::I::tip);
     }
 
     // continut derulabil

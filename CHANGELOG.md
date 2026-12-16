@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.1
+
+- "Why is my PC slow?" is now "What to optimize": the page doesn't run a scan, it lists what can be improved from the last minute of data.
+- Overview: the CPU card's sensor and fan text no longer runs into the temperature; in a narrow window it shows only the fan speed.
+- GPU tab rearranged, without repeated information. Under the card details: graphics card speed (current vs. maximum frequency and, in plain words, why it isn't at full speed: idle, power limit, temperature, emergency slowdown), temperature and power, each with min / average / max for the last 5 minutes. Below, across the full width and split in half: total load, memory controller and video memory, next to the load of each part of the graphics card (3D / CUDA, Video, Copy, from the same Windows counters as Task Manager, only the dedicated card). At the bottom, one chart for the last 5 minutes.
+
+## Planned (not yet implemented)
+
+Candidates for the next versions, most useful first. Nothing here is promised; the order can change.
+
+- 24-hour and 7-day history saved on disk (today it covers 5 minutes): "why did it get hot last night?", "how long was the graphics card at 100%?".
+- Recent restarts and serious errors from the Windows event log: blue screens, unexpected shutdowns, crashed drivers.
+- Gaming session summary: min / average / max temperatures, power and load for the duration of a game, and whether the graphics card throttled.
+- Report to send to someone: an HTML file with the components, disk health, temperatures and alerts, for a technician or a forum.
+- Graphics card load and network traffic per process in the Processes tab.
+- Real CPU temperature without LibreHardwareMonitor on ASUS laptops (through the same interface as the fans); hard on other brands without a driver.
+- Keyboard shortcut that shows or hides the widgets, and a click-through mode for widgets.
 ## 1.3.0
 
 - Battery (laptops): charge level, charging or discharging power in W and time left on the Overview, in the sidebar, and battery health (current vs. factory capacity) and charge cycles on the System tab. Low battery shows as an alert.

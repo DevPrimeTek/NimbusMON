@@ -58,6 +58,6 @@ const wchar_t home = 0xE80F, cpu = 0xE950, gpu = 0xF211, ram = 0xEEA0, chip = 0x
               warning = 0xE7BA, globe = 0xE774, gear = 0xE713, gears = 0xE9F5, tools = 0xEC7A, sliders = 0xE9E9, sun = 0xE706, moon = 0xE708,
               arrows = 0xE8CB, pin = 0xE718, pinned = 0xE841, chevron = 0xE70D, minimize = 0xE921, maximize = 0xE922,
               restore = 0xE923, close = 0xE8BB, search = 0xE721, apps = 0xF0E2,
-              battery = 0xE83F, help = 0xE897;
+              battery = 0xE83F, help = 0xE897, tip = 0xE82F;
 }
 }  // namespace T
