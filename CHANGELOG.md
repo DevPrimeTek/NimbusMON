@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+
+- "What uses the memory" on the CPU & RAM tab: the five programs with the most private memory, with their share of the RAM.
+- "Free RAM" button next to it: frees the unused memory of background programs and, as administrator, the memory cache. The active program, programs that are working (CPU or graphics card in use) and large programs (1 GB or more) are not touched, so nothing has to be read back from disk. It then shows how much was freed and how many programs were trimmed or protected.
+- Network column in the Processes tab: how much each program downloads and uploads right now, and it can be sorted. It uses the same Windows source as Resource Monitor, so it needs NimbusMON to run as administrator (otherwise the column header says so). It runs only while the Processes tab is open and stops about a minute after you leave it.
+
 ## 1.8.0
 
 - Ctrl+Alt+W hides or shows the desktop widgets from anywhere, without changing the chosen style (also in the tray menu). It can be turned off in Settings; if another program already uses the shortcut, Settings says so.
@@ -39,7 +45,6 @@
 
 Candidates for the next versions, most useful first. Nothing here is promised; the order can change.
 
-- Network traffic per process in the Processes tab.
 - Real CPU temperature without LibreHardwareMonitor on ASUS laptops (through the same interface as the fans); hard on other brands without a driver.
 
 ## 1.3.0

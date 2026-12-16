@@ -386,10 +386,76 @@ float drawOverview(float x, float y, float w, float h) {
     return y + h4;
 }
 
+// ------------------------------------------------------------------ "Ce ocupa memoria" + "Elibereaza RAM"
+std::atomic<int> ramState{0};  // 0 nimic, 1 ruleaza, 2 gata
+RamCleanResult ramRes;
+uint64_t ramDoneTick = 0;
+void startFreeRam() {
+    if (ramState == 1) return;
+    // protejate: programul din prim-plan, cele care lucreaza (CPU >= 1% sau placa video) si cele mari (>= 1 GB privat)
+    std::vector<DWORD> prot;
+    DWORD fg = 0;
+    if (HWND w = GetForegroundWindow()) GetWindowThreadProcessId(w, &fg);
+    if (fg) prot.push_back(fg);
+    {
+        Sensors::Shared s(g_sens);
+        for (auto& p : g_sens.procs) if (p.cpu >= 1.f || p.mem >= (1ull << 30)) prot.push_back(p.pid);
+        for (auto& gp : g_sens.gpuProcs) if (gp.util > 0) prot.push_back(gp.pid);
+    }
+    ramState = 1;
+    auto* arg = new std::vector<DWORD>(std::move(prot));
+    HANDLE t = CreateThread(nullptr, 0, [](void* a) -> DWORD {
+        auto* v = (std::vector<DWORD>*)a;
+        ramRes = freeRam(*v);
+        delete v;
+        ramDoneTick = GetTickCount64();
+        ramState = 2;
+        return 0;
+    }, arg, 0, nullptr);
+    if (t) CloseHandle(t); else { delete arg; ramState = 0; }
+}
+
+void drawRamTop(float x, float y, float w, float h) {
+    card(x, y, w, h);
+    cardTitle(x, y, w, tr(L"Ce ocupă memoria"));
+    if (!visible(y, h)) return;
+    auto& L = g_sens.live;
+    float lw = (w - GAP) * 0.58f, rx = x + lw + GAP, rw = w - lw - GAP - PAD;
+    // primele 5 programe dupa memoria privata
+    std::vector<ProcRow> top = g_sens.procs;
+    std::partial_sort(top.begin(), top.begin() + std::min<size_t>(5, top.size()), top.end(),
+                      [](const ProcRow& a, const ProcRow& b) { return a.mem > b.mem; });
+    if (top.size() > 5) top.resize(5);
+    float yy = y + 44, rh = 20, nw = lw * 0.36f, bw = lw - PAD - nw - 90;
+    for (auto& p : top) {
+        float frac = L.memTotal ? float(p.mem) / L.memTotal : 0;
+        g.text(p.name, x + PAD, yy, nw - 8, rh, T::fsSmall, 600, C(T::text));
+        g.fill(x + PAD + nw, yy + 7, bw, 6, C(T::track), 3);
+        g.fill(x + PAD + nw, yy + 7, std::max(3.f, bw * std::min(frac, 1.f)), 6, C(T::cRam), 3);
+        g.text(fmtBytes((double)p.mem) + F(L"  %.0f%%", frac * 100), x + PAD + nw + bw, yy, 90, rh, T::fsSmall, 700, level(frac * 100, 25, 50), AL_R);
+        yy += rh;
+    }
+    if (top.empty()) g.text(tr(L"Se citesc procesele…"), x + PAD, yy, lw, rh, T::fsSmall, 400, C(T::muted));
+
+    int st = ramState;
+    button(rx, y + 12, std::min(240.f, rw), 34, st == 1 ? tr(L"Se eliberează…") : tr(L"Eliberează RAM"), [] { startFreeRam(); }, BT_ACCENT, st != 1, T::I::bolt);
+    wstring msg; uint32_t col = T::muted;
+    if (st == 2 && GetTickCount64() - ramDoneTick < 60000) {
+        msg = F(tr(L"Eliberat %s. %d programe din fundal golite, %d protejate."), fmtBytes((double)ramRes.freed).c_str(), ramRes.trimmed, ramRes.skipped);
+        if (ramRes.cachePurged) msg += wstring(L" ") + tr(L"Cache-ul din memorie a fost golit.");
+        col = T::ok;
+    } else {
+        msg = tr(L"Golește memoria nefolosită a programelor din fundal. Programul activ, jocurile și programele mari care lucrează nu sunt atinse.");
+        if (!isAdmin()) msg += wstring(L" ") + tr(L"Ca administrator golește și cache-ul din memorie.");
+    }
+    g.text(msg, rx, y + 56, rw, h - 56 - 10, T::fsSmall, 400, C(col), AL_L | TX_WRAP | TX_TOP);
+}
+
 float drawCpu(float x, float y, float w, float h) {
     auto& L = g_sens.live; auto& S = g_sens.sys;
     float hh = 130, mh = h < 700 ? 104.f : 120.f, hk = 166;
-    float ch = std::max(130.f, h - hh - mh - hk - 3 * GAP);
+    float rmh = 152;  // "Ce ocupa memoria"
+    float ch = std::max(130.f, h - hh - mh - hk - rmh - 4 * GAP);
     // antet cu procesorul
     card(x, y, w, hh);
     g.chipArt(x + 22, y + 22, 86);
@@ -437,6 +503,8 @@ float drawCpu(float x, float y, float w, float h) {
     metricCard(x + c3 + GAP, y, c3, mh, tr(L"Frecvență"), F(L"%.0f MHz", L.freq), T::text, L"", H_FREQ, T::accent, 0, true);
     metricCard(x + 2 * (c3 + GAP), y, c3, mh, L"RAM", F(L"%.0f%%", L.memPct()), T::cRam, L"", H_RAM, T::cRam, 100);
     y += mh + GAP;
+    drawRamTop(x, y, w, rmh);
+    y += rmh + GAP;
 
     // detalii procesor si memorie, alaturate
     float w1 = (w - GAP) * 0.40f, w2 = w - GAP - w1;
@@ -764,6 +832,9 @@ float drawSensors(float x, float y, float w, float h) {
 std::map<DWORD, float> gpuByPid;
 float gpuOf(DWORD pid) { auto it = gpuByPid.find(pid); return it == gpuByPid.end() ? 0.f : it->second; }
 
+// traficul de retea al unui proces (primit + trimis, octeti/s); 0 cand nu se stie
+float netOf(const ProcRow& p) { return std::isnan(p.netRx) ? 0.f : p.netRx + p.netTx; }
+
 float drawProcs(float x, float y, float w, float h) {
     gpuByPid.clear();
     for (auto& gp : g_sens.gpuProcs) gpuByPid[gp.pid] = gp.util;
@@ -806,17 +877,20 @@ float drawProcs(float x, float y, float w, float h) {
             case 1: r = _wcsicmp(a.name.c_str(), b.name.c_str()); break;
             case 2: r = a.cpu < b.cpu ? -1 : a.cpu > b.cpu; break;
             case 3: { float ga = gpuOf(a.pid), gb = gpuOf(b.pid); r = ga < gb ? -1 : ga > gb; break; }
-            case 4: r = a.mem < b.mem ? -1 : a.mem > b.mem; break;
-            case 5: r = a.threads < b.threads ? -1 : a.threads > b.threads; break;
+            case 4: { float na = netOf(a), nb = netOf(b); r = na < nb ? -1 : na > nb; break; }
+            case 5: r = a.mem < b.mem ? -1 : a.mem > b.mem; break;
+            case 6: r = a.threads < b.threads ? -1 : a.threads > b.threads; break;
         }
         return procDesc ? r > 0 : r < 0;
     });
     float rh = 30, th = std::max(200.f, yEnd - y);
     card(x, y, w, th);
     float iw = w - 2 * PAD - 8;
-    float cx[] = {0, 0.10f, 0.52f, 0.64f, 0.76f, 0.90f}, cwid[] = {0.09f, 0.40f, 0.11f, 0.11f, 0.13f, 0.10f};
-    const wchar_t* hd[] = {L"PID", tr(L"Nume"), L"CPU", L"GPU", tr(L"Memorie privată"), tr(L"Fire")};
-    for (int i = 0; i < 6; i++) {
+    float cx[] = {0, 0.10f, 0.43f, 0.53f, 0.63f, 0.79f, 0.92f}, cwid[] = {0.09f, 0.32f, 0.09f, 0.09f, 0.15f, 0.12f, 0.08f};
+    bool netOk = g_sens.netProcsOk;
+    wstring netHd = netOk ? wstring(tr(L"Rețea")) : tr(L"Rețea") + wstring(L" · ") + tr(L"admin");
+    const wchar_t* hd[] = {L"PID", tr(L"Nume"), L"CPU", L"GPU", netHd.c_str(), tr(L"Memorie privată"), tr(L"Fire")};
+    for (int i = 0; i < 7; i++) {
         wstring t = hd[i];
         if (procSort == i) t += procDesc ? L"  ▼" : L"  ▲";
         float hx = x + PAD + cx[i] * iw;
@@ -836,8 +910,10 @@ float drawProcs(float x, float y, float w, float h) {
             g.text(F(L"%.1f%%", p.cpu), x + PAD + cx[2] * iw, yy, cwid[2] * iw, rh, T::fsSmall, 700, level(p.cpu, 25, 60), AL_R);
             float gu = gpuOf(p.pid);  // gol = nu foloseste placa video
             if (gu > 0) g.text(F(gu < 10 ? L"%.1f%%" : L"%.0f%%", gu), x + PAD + cx[3] * iw, yy, cwid[3] * iw, rh, T::fsSmall, 700, level(gu, 25, 60), AL_R);
-            g.text(fmtBytes((double)p.mem), x + PAD + cx[4] * iw, yy, cwid[4] * iw, rh, T::fsSmall, 400, C(T::text), AL_R);
-            g.text(std::to_wstring(p.threads), x + PAD + cx[5] * iw, yy, cwid[5] * iw, rh, T::fsSmall, 400, C(T::muted), AL_R);
+            float nt = netOf(p);  // gol = fara trafic (sau necunoscut, fara drepturi de administrator)
+            if (nt >= 1) g.text(fmtRate(nt), x + PAD + cx[4] * iw, yy, cwid[4] * iw, rh, T::fsSmall, 700, level(nt / 1048576.f, 5, 50), AL_R);
+            g.text(fmtBytes((double)p.mem), x + PAD + cx[5] * iw, yy, cwid[5] * iw, rh, T::fsSmall, 400, C(T::text), AL_R);
+            g.text(std::to_wstring(p.threads), x + PAD + cx[6] * iw, yy, cwid[6] * iw, rh, T::fsSmall, 400, C(T::muted), AL_R);
         }
         yy += rh;
     }
@@ -1550,7 +1626,7 @@ void paint() {
     rt->PopAxisAlignedClip();
     if (rt->EndDraw() == D2DERR_RECREATE_TARGET) releaseRt();
     if (scrollY[tab] > maxScroll) { scrollY[tab] = maxScroll; InvalidateRect(g_main, nullptr, FALSE); }
-    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC); g_sens.wantGpuProcs = (tab == TB_PROC);
+    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC);
     g_sens.wantDetail = (tab == TB_GPU);
 }
 
@@ -1641,7 +1717,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (i >= 0) {
                 auto fn = hits[i].fn;
                 fn();
-                g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC); g_sens.wantGpuProcs = (tab == TB_PROC);
+                g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC);
                 g_sens.wantDetail = (tab == TB_GPU);
                 if (g_main) InvalidateRect(h, nullptr, FALSE);
             }
@@ -1753,6 +1829,6 @@ void showMain(int t) {
     ShowWindow(g_main, IsIconic(g_main) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(g_main);
     InvalidateRect(g_main, nullptr, FALSE);
-    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC); g_sens.wantGpuProcs = (tab == TB_PROC);
+    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC);
     g_sens.wantDetail = (tab == TB_GPU);
 }

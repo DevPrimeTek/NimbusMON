@@ -1,5 +1,6 @@
 #pragma once
 #include "common.h"
+#include <map>
 
 struct GpuInfo {
     bool ok = false, detailed = false, powerEst = false;  // powerEst = W estimati din procentul driverului  // detailed = date NVML (doar cat e deschisa fereastra principala)
@@ -34,7 +35,13 @@ struct DiskHealth {
     double readTB = -1, writtenTB = -1;
 };
 
-struct ProcRow { DWORD pid; wstring name; float cpu; uint64_t mem; DWORD threads; };
+struct ProcRow { DWORD pid; wstring name; float cpu; uint64_t mem; DWORD threads; float netRx = NAN, netTx = NAN; };  // net*: octeti/s, NAN = necunoscut
+
+// netprocs.cpp: trafic de retea pe proces (ETW, doar ca administrator)
+bool netTraceStart();
+void netTraceStop();
+bool netTraceRunning();
+void netTraceTake(std::map<DWORD, std::pair<float, float>>& out);
 struct GpuProc { DWORD pid; wstring name; float util; wstring engine; };  // procese care folosesc placa video (tabul GPU)
 enum { GPU_ENG_3D, GPU_ENG_COMPUTE, GPU_ENG_VIDEO, GPU_ENG_COPY, GPU_ENG_COUNT };  // parti ale placii video (contoarele "GPU Engine")
 struct LhmRow { wstring hw, group, name, value, mn, mx; };
@@ -137,6 +144,7 @@ public:
     bool sysReady = false, disksReady = false, lhmOk = false;
     uint64_t startedTick = GetTickCount64();
 
+    bool netProcsOk = false;  // traficul pe proces e disponibil (sesiunea ETW ruleaza)
     std::atomic<bool> wantProcs{false}; std::atomic<bool> wantGpuProcs{false};  // tabul Procese deschis -> coloana GPU
     std::atomic<bool> wantDetail{false};  // fereastra principala deschisa -> incarca NVML
     std::atomic<float> gpuLimitW{NAN};    // limita de consum memorata din NVML

@@ -762,6 +762,7 @@ void Sensors::stop() {
     if (!thread) return;
     SetEvent(stopEvt);
     WaitForSingleObject(thread, 3000);
+    netTraceStop();
     nvc.stop();
     AcquireSRWLockExclusive(&lk);
     longHist.close();  // inchide minutul in curs
@@ -807,6 +808,9 @@ void Sensors::loop() {
     int tick = 0;
     std::vector<LhmRow> lhmTmp;
     std::vector<ProcRow> procTmp;
+    std::map<DWORD, std::pair<float, float>> netTmp;
+    int netIdle = 0;
+    bool netFailed = false;  // pornirea sesiunii a esuat o data: nu mai incerca la fiecare secunda
     std::vector<Partition> partTmp;
     int lhmBackoff = 0;
 
@@ -889,6 +893,18 @@ void Sensors::loop() {
         }
         bool doProcs = wantProcs.load() && (tick % 2 == 0);
         if (doProcs) procSampler.sample(procTmp);
+        // traficul pe proces: sesiunea ETW porneste cu tabul Procese si se opreste la ~1 minut dupa ce e inchis
+        bool wantNet = wantGpuProcs.load() && isAdmin();
+        if (wantNet) { netIdle = 0; if (!netTraceRunning() && !netFailed) netFailed = !netTraceStart(); }
+        else if (netTraceRunning() && ++netIdle > 60) netTraceStop();
+        if (doProcs && netTraceRunning()) {
+            netTraceTake(netTmp);
+            for (auto& p : procTmp) {
+                auto it = netTmp.find(p.pid);
+                p.netRx = it == netTmp.end() ? 0.f : it->second.first;
+                p.netTx = it == netTmp.end() ? 0.f : it->second.second;
+            }
+        }
         std::vector<GpuProc> gpTmp;
         bool doGpuProcs = (wantDetail.load() || wantGpuProcs.load()) && kmt.ok;
         float engTmp[GPU_ENG_COUNT];
@@ -905,7 +921,7 @@ void Sensors::loop() {
         if (!std::isnan(lt)) { L.cpuTemp = lt; L.tempSrc = 2; }
         else if (!std::isnan(L.acpiTemp)) { L.cpuTemp = L.acpiTemp; L.tempSrc = 1; }
         live = std::move(L);
-        if (doProcs) procs.swap(procTmp);
+        if (doProcs) { procs.swap(procTmp); netProcsOk = netTraceRunning(); }
         if (doGpuProcs) { gpuProcs.swap(gpTmp); gpuProcsOk = gpuProcSampler.ok; std::copy(engTmp, engTmp + GPU_ENG_COUNT, gpuEng); }
         if (doParts) parts.swap(partTmp);
         const GpuInfo& g = live.gpu;

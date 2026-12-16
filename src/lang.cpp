@@ -444,6 +444,15 @@ const Tr TABLE[] = {
 {L"Ascunde sau arată widget-urile oricând, de oriunde.", L"Hide or show the widgets anytime, from anywhere.", L"Скрыть или показать виджеты в любой момент."},
 {L"Ctrl+Alt+W e folosită deja de alt program.", L"Ctrl+Alt+W is already used by another program.", L"Ctrl+Alt+W уже занято другой программой."},
 {L"Ascunde widget-urile acum", L"Hide widgets now", L"Скрыть виджеты сейчас"},
+{L"admin", L"admin", L"админ"},
+{L"Ce ocupă memoria", L"What uses the memory", L"Что занимает память"},
+{L"Se citesc procesele…", L"Reading processes…", L"Чтение процессов…"},
+{L"Se eliberează…", L"Freeing…", L"Освобождение…"},
+{L"Eliberează RAM", L"Free RAM", L"Освободить ОЗУ"},
+{L"Eliberat %s. %d programe din fundal golite, %d protejate.", L"Freed %s. %d background programs trimmed, %d protected.", L"Освобождено %s. Очищено фоновых программ: %d, защищено: %d."},
+{L"Cache-ul din memorie a fost golit.", L"The memory cache was cleared.", L"Кэш в памяти очищен."},
+{L"Golește memoria nefolosită a programelor din fundal. Programul activ, jocurile și programele mari care lucrează nu sunt atinse.", L"Frees the unused memory of background programs. The active program, games and large programs that are working are not touched.", L"Освобождает неиспользуемую память фоновых программ. Активная программа, игры и крупные работающие программы не затрагиваются."},
+{L"Ca administrator golește și cache-ul din memorie.", L"As administrator it also clears the memory cache.", L"От имени администратора также очищает кэш в памяти."},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];
