@@ -238,12 +238,12 @@ struct Kmt {
     }
 } kmt;
 
-// =================================================================== ventilatoare ASUS
-// Laptopurile ASUS (ROG, TUF, Zenbook...) dau turatia ventilatoarelor prin interfata WMI a
-// producatorului (AsusAtkWmi_WMNB, metoda DSTS), fara driver si fara drepturi de administrator.
-// Raspunsul: bitul 0x10000 = ventilator prezent, octetii de jos = turatia in sute de RPM.
+// =================================================================== ventilatoare si temperatura ASUS
+// Laptopurile ASUS (ROG, TUF, Zenbook...) dau turatia ventilatoarelor si temperatura procesorului prin
+// interfata WMI a producatorului (AsusAtkWmi_WMNB, metoda DSTS), fara driver si fara drepturi de administrator.
+// Raspunsul: bitul 0x10000 = senzor prezent; octetii de jos = turatia in sute de RPM, sau temperatura in °C.
 struct AsusFans {
-    enum : uint32_t { CPU_FAN = 0x00110013, GPU_FAN = 0x00110014 };
+    enum : uint32_t { CPU_FAN = 0x00110013, GPU_FAN = 0x00110014, CPU_TEMP = 0x00120094 };
     IWbemServices* svc = nullptr;
     IWbemClassObject* inDef = nullptr;
     BSTR path = nullptr, method = nullptr;
@@ -295,7 +295,7 @@ struct AsusFans {
         if (FAILED(hr) || !inDef) { inDef = nullptr; return close(); }
         method = SysAllocString(L"DSTS");
         ok = true;
-        if (std::isnan(rpm(CPU_FAN)) && std::isnan(rpm(GPU_FAN))) close();  // model fara aceste ventilatoare
+        if (std::isnan(rpm(CPU_FAN)) && std::isnan(rpm(GPU_FAN)) && std::isnan(cpuTemp())) close();  // model fara acesti senzori
     }
     long long dsts(uint32_t id) {
         IWbemClassObject* in = nullptr;
@@ -318,6 +318,12 @@ struct AsusFans {
         long long r = ok ? dsts(id) : -1;
         if (r < 0 || !(r & 0x10000)) return NAN;
         return float((r & 0xFFFF) * 100);
+    }
+    float cpuTemp() {  // controlerul laptopului (EC); NAN daca modelul nu o da sau valoarea nu e plauzibila
+        long long r = ok ? dsts(CPU_TEMP) : -1;
+        if (r < 0 || !(r & 0x10000)) return NAN;
+        int t = int(r & 0xFFFF);
+        return t >= 10 && t <= 115 ? float(t) : NAN;
     }
 } asusFans;
 
@@ -880,6 +886,7 @@ void Sensors::loop() {
         }
         if (asusFans.ok) {
             L.cpuFanRpm = asusFans.rpm(AsusFans::CPU_FAN);
+            L.asusTemp = asusFans.cpuTemp();
             float g = asusFans.rpm(AsusFans::GPU_FAN);
             if (!std::isnan(g) && L.gpu.ok) { L.gpu.fanRpm = g; L.gpu.fanKnown = true; }
         }
@@ -919,6 +926,7 @@ void Sensors::loop() {
         else if (lhmBackoff > 1) { lhmOk = false; }
         float lt = lhmOk ? lhmCpuTemp(lhm) : NAN;
         if (!std::isnan(lt)) { L.cpuTemp = lt; L.tempSrc = 2; }
+        else if (!std::isnan(L.asusTemp)) { L.cpuTemp = L.asusTemp; L.tempSrc = 3; }
         else if (!std::isnan(L.acpiTemp)) { L.cpuTemp = L.acpiTemp; L.tempSrc = 1; }
         live = std::move(L);
         if (doProcs) { procs.swap(procTmp); netProcsOk = netTraceRunning(); }
@@ -964,7 +972,7 @@ void Sensors::issues(std::vector<wstring>& crit, std::vector<wstring>& warn) {
         if (std::isnan(v)) return;
         if (v >= c) crit.push_back(msg); else if (v >= w) warn.push_back(msg);
     };
-    if (live.tempSrc == 2) add(live.cpuTemp, 80, 90, F(tr(L"Temperatură CPU %.0f °C"), live.cpuTemp));
+    if (live.tempSrc >= 2) add(live.cpuTemp, 80, 90, F(tr(L"Temperatură CPU %.0f °C"), live.cpuTemp));
     const BatteryInfo& b = live.bat;
     if (b.present && !b.ac && !std::isnan(b.pct) && b.pct <= 20)
         (b.pct <= 10 ? crit : warn).push_back(F(tr(L"Baterie descărcată: %.0f%%"), b.pct));

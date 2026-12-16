@@ -104,7 +104,7 @@ void drawPanel(float w, float h) {
     // grila de valori
     float cw = (iw - 8) / 2, y = 152;
     struct Tl { wchar_t ic; uint32_t icc; const wchar_t* t; wstring v; uint32_t vc; } tl[6] = {
-        {T::I::thermo, T::cCpu, L"CPU", L.tempSrc ? F(L"%.0f °C", L.cpuTemp) : wstring(L"—"), levelRgb(L.tempSrc == 2 ? L.cpuTemp : NAN, 80, 90, T::text)},
+        {T::I::thermo, T::cCpu, L"CPU", L.tempSrc ? F(L"%.0f °C", L.cpuTemp) : wstring(L"—"), levelRgb(L.tempSrc >= 2 ? L.cpuTemp : NAN, 80, 90, T::text)},
         {T::I::gpu, T::cGpu, L"GPU", fmtVal(gp.temp, VF_DEG), levelRgb(gp.temp, 80, 87, T::text)},
         {0, T::cFan, tr(L"Vent. GPU"), !std::isnan(gp.fanRpm) && (gp.fanRpm > 0 || gp.fanKnown || gp.name.find(L"Laptop") == wstring::npos) ? F(L"%.0f RPM", gp.fanRpm) : !std::isnan(gp.fan) ? F(L"%.0f%%", gp.fan) : wstring(L"—"), T::text},
         {T::I::bolt, T::cPower, tr(L"Consum GPU"), gpuPower(gp, true), T::text},
@@ -164,7 +164,7 @@ void drawPanel(float w, float h) {
 // Incarcarea e cifra mare, temperatura a doua (colorata doar cand e mare); toate discurile (max. 4).
 wstring tempTxt(float t) { return std::isnan(t) ? wstring(L"—") : F(L"%.0f°", t); }
 float cpuTempV(const Live& L) { return L.tempSrc ? L.cpuTemp : NAN; }
-uint32_t cpuTempC(const Live& L) { return levelRgb(L.tempSrc == 2 ? L.cpuTemp : NAN, 80, 90, T::muted); }
+uint32_t cpuTempC(const Live& L) { return levelRgb(L.tempSrc >= 2 ? L.cpuTemp : NAN, 80, 90, T::muted); }
 uint32_t gpuTempC(const GpuInfo& gp) { return levelRgb(gp.temp, 80, 87, T::muted); }
 int nBarDisks() { return (int)std::min<size_t>(g_sens.parts.size(), 4); }
 float partPct(const Partition& p) { return p.total ? 100.f * (p.total - p.free) / p.total : NAN; }  // NAN = disc necitit
@@ -280,7 +280,7 @@ void drawSeparate(int k, float w, float h) {
         case W_CPU:
             sepHeader(w, T::I::chip, tr(L"Procesor"), T::cCpu);
             bigVal(F(L"%.0f%%", L.cpu), T::cCpu);
-            right(L.tempSrc ? F(L"%.0f °C", L.cpuTemp) : wstring(L"— °C"), levelRgb(L.tempSrc == 2 ? L.cpuTemp : NAN, 80, 90, T::text), F(L"%.2f GHz", L.freq / 1000));
+            right(L.tempSrc ? F(L"%.0f °C", L.cpuTemp) : wstring(L"— °C"), levelRgb(L.tempSrc >= 2 ? L.cpuTemp : NAN, 80, 90, T::text), F(L"%.2f GHz", L.freq / 1000));
             miniChart(PAD, 84, iw, h - 84 - 10, H_CPU, T::cCpu, -1, 0, 100, 120);
             break;
         case W_GPU:

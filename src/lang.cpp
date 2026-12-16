@@ -453,6 +453,8 @@ const Tr TABLE[] = {
 {L"Cache-ul din memorie a fost golit.", L"The memory cache was cleared.", L"Кэш в памяти очищен."},
 {L"Golește memoria nefolosită a programelor din fundal. Programul activ, jocurile și programele mari care lucrează nu sunt atinse.", L"Frees the unused memory of background programs. The active program, games and large programs that are working are not touched.", L"Освобождает неиспользуемую память фоновых программ. Активная программа, игры и крупные работающие программы не затрагиваются."},
 {L"Ca administrator golește și cache-ul din memorie.", L"As administrator it also clears the memory cache.", L"От имени администратора также очищает кэш в памяти."},
+{L"senzor ASUS", L"ASUS sensor", L"датчик ASUS"},
+{L"senzor ASUS (controlerul laptopului)", L"ASUS sensor (laptop controller)", L"датчик ASUS (контроллер ноутбука)"},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

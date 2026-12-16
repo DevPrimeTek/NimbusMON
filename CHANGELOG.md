@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0
+
+- ASUS laptops: real CPU temperature without LibreHardwareMonitor, read from the laptop's controller through the same ASUS interface as the fans (no driver, no administrator). It is used when LibreHardwareMonitor is not running, counts for alerts and notifications, and shows as "ASUS sensor" in the temperature source.
+
 ## 1.9.0
 
 - "What uses the memory" on the CPU & RAM tab: the five programs with the most private memory, with their share of the RAM.
@@ -43,9 +47,8 @@
 
 ## Planned (not yet implemented)
 
-Candidates for the next versions, most useful first. Nothing here is promised; the order can change.
+Everything planned so far is done. New ideas and requests are welcome as GitHub issues.
 
-- Real CPU temperature without LibreHardwareMonitor on ASUS laptops (through the same interface as the fans); hard on other brands without a driver.
 
 ## 1.3.0
 

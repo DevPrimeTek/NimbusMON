@@ -63,7 +63,7 @@ struct Live {
     uint64_t netRxTot = 0, netTxTot = 0;
     float cpuFanRpm = NAN;  // ventilator procesor (laptopuri ASUS)
     BatteryInfo bat;
-    float cpuTemp = NAN, acpiTemp = NAN; int tempSrc = 0;  // 0 nimic, 1 ACPI, 2 LibreHardwareMonitor
+    float cpuTemp = NAN, acpiTemp = NAN, asusTemp = NAN; int tempSrc = 0;  // 0 nimic, 1 ACPI, 2 LibreHardwareMonitor, 3 ASUS (EC)
     GpuInfo gpu;
     DWORD procs = 0, threads = 0;
     uint64_t uptimeSec = 0;

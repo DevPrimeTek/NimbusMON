@@ -298,8 +298,8 @@ float drawOverview(float x, float y, float w, float h) {
         wstring cpuFan = std::isnan(L.cpuFanRpm) ? wstring() : L.cpuFanRpm > 0 ? F(L"%.0f RPM", L.cpuFanRpm) : wstring(tr(L"ventilator oprit"));
     // subShort: varianta scurta a subtitlului, folosita cand cardul e prea ingust pentru cea lunga
     struct P { wchar_t ic; uint32_t ic_c; const wchar_t* t; wstring v; uint32_t vc; wstring sub, subShort; } ps[4] = {
-        {T::I::chip, T::cTempCpu, L"CPU", fmtVal(L.cpuTemp, VF_DEG), levelRgb(L.tempSrc == 2 ? L.cpuTemp : NAN, 80, 90, T::cTempCpu),
-         wstring(L.tempSrc == 2 ? tr(L"senzor nucleu") : L.tempSrc == 1 ? tr(L"zonă ACPI") : tr(L"indisponibil")) +
+        {T::I::chip, T::cTempCpu, L"CPU", fmtVal(L.cpuTemp, VF_DEG), levelRgb(L.tempSrc >= 2 ? L.cpuTemp : NAN, 80, 90, T::cTempCpu),
+         wstring(L.tempSrc == 3 ? tr(L"senzor ASUS") : L.tempSrc == 2 ? tr(L"senzor nucleu") : L.tempSrc == 1 ? tr(L"zonă ACPI") : tr(L"indisponibil")) +
              (cpuFan.empty() ? wstring() : L"  ·  " + cpuFan), cpuFan},
         {T::I::gpu, T::cTempGpu, L"GPU", fmtVal(gp.temp, VF_DEG), levelRgb(gp.temp, 80, 87, T::cWrite), gp.ok ? tr(L"ventilator ") + fanText(gp) : wstring()},
         {T::I::bolt, T::cPower, tr(L"Consum"), powerText(gp), T::cPower,
@@ -365,7 +365,7 @@ float drawOverview(float x, float y, float w, float h) {
     g.text(tr(L"Pornit de ") + fmtDur(L.uptimeSec), ax + PAD + 26, yy, c3 - 2 * PAD, 20, T::fsSmall, 400, C(T::muted)); yy += 24;
     g.icon(T::I::pulse, ax + PAD, yy, 18, 20, 13, C(T::muted));
     g.text(tr(L"Monitorizare de ") + fmtDur((GetTickCount64() - g_sens.startedTick) / 1000), ax + PAD + 26, yy, c3 - 2 * PAD, 20, T::fsSmall, 400, C(T::muted)); yy += 26;
-    if (L.tempSrc != 2 && yy + 36 < y + h4)
+    if (L.tempSrc < 2 && yy + 36 < y + h4)
         g.text(tr(L"Pentru temperatura reală a CPU vezi tabul Senzori."), ax + PAD, yy, c3 - 2 * PAD, y + h4 - yy - 8, T::fsSmall, 400, C(T::muted), TX_TOP | TX_WRAP);
 
     float px = ax + c3 + GAP;
@@ -510,7 +510,7 @@ float drawCpu(float x, float y, float w, float h) {
     float w1 = (w - GAP) * 0.40f, w2 = w - GAP - w1;
     kvCard(x, y, w1, {
         {tr(L"Procese / fire"), F(L"%lu / %lu", L.procs, L.threads)}, {L"Cache L2 / L3", F(L"%u MB / %u MB", S.l2KB / 1024, S.l3KB / 1024)},
-        {tr(L"Sursă temperatură"), L.tempSrc == 2 ? tr(L"senzor nucleu (LibreHardwareMonitor)") : L.tempSrc == 1 ? tr(L"zonă ACPI placă de bază") : tr(L"indisponibilă")},
+        {tr(L"Sursă temperatură"), L.tempSrc == 3 ? tr(L"senzor ASUS (controlerul laptopului)") : L.tempSrc == 2 ? tr(L"senzor nucleu (LibreHardwareMonitor)") : L.tempSrc == 1 ? tr(L"zonă ACPI placă de bază") : tr(L"indisponibilă")},
         {tr(L"Pornit de"), fmtDur(L.uptimeSec)}}, 1, tr(L"Detalii procesor"), hk);
     wstring mods; uint32_t sp = 0;
     for (auto& m : S.ram) { mods += (mods.empty() ? L"" : L" + ") + F(L"%u GB", m.mb / 1024); sp = m.cfgSpeed; }
@@ -1212,7 +1212,7 @@ float drawDiag(float x, float y, float w, float h) {
                          : wstring(tr(L"Spațiu liber suficient."))});
     }
     // temperaturi si limitarea frecventei
-    float ct = L.tempSrc == 2 ? L.cpuTemp : NAN;
+    float ct = L.tempSrc >= 2 ? L.cpuTemp : NAN;
     bool thr = gp.ok && (gp.throttle & (0x40 | 0x08));
     lv = (!std::isnan(gp.temp) && gp.temp >= 87) || (!std::isnan(ct) && ct >= 90) ? 2
        : (!std::isnan(gp.temp) && gp.temp >= 80) || (!std::isnan(ct) && ct >= 80) || thr ? 1 : 0;

@@ -1,7 +1,7 @@
 #pragma once
 // Versiunea aplicatiei: o singura sursa pentru exe, resurse si instalator.
 #define NM_VER_MAJOR 1
-#define NM_VER_MINOR 9
+#define NM_VER_MINOR 10
 #define NM_VER_PATCH 0
 #define NM_STR2(x) #x
 #define NM_STR(x) NM_STR2(x)
