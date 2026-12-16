@@ -1,6 +1,6 @@
 # Changelog
 
-## Next release
+## 1.3.0
 
 - Battery (laptops): charge level, charging or discharging power in W and time left on the Overview, in the sidebar, and battery health (current vs. factory capacity) and charge cycles on the System tab. Low battery shows as an alert.
 - Windows notifications for problems: CPU or GPU above a temperature you choose (80-95 °C) for 10 seconds, a partition over 95% full, a disk reporting a critical S.M.A.R.T. problem, battery under 10%. Each problem is announced once and only again after it has cleared. Can be turned off in Settings.
