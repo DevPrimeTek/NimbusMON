@@ -1,11 +1,13 @@
 // NimbusMON Setup — instalator per-utilizator, fara drepturi de administrator si fara dependinte.
 //
 //   NimbusMON-Setup.exe                 instaleaza / actualizeaza (cu dialog)
-//   NimbusMON-Setup.exe /quiet          instaleaza fara intrebari (pornire cu Windows activata)
+//   NimbusMON-Setup.exe /quiet          instaleaza fara intrebari
 //   uninstall.exe /uninstall [/quiet]   dezinstaleaza (apelat din Setari Windows > Aplicatii)
 //
 // Aplicatia (NimbusMON.exe) si licenta sunt incorporate ca resurse. Instalarea scrie doar in:
-//   %LOCALAPPDATA%\Programs\NimbusMON, meniul Start, desktop si HKCU (Run + Uninstall).
+//   %LOCALAPPDATA%\Programs\NimbusMON, meniul Start, desktop si HKCU (Uninstall).
+// Pornirea cu Windows NU o scrie instalatorul (un program nesemnat care se adauga singur la pornire e un semnal
+// puternic pentru antivirusuri): se activeaza din aplicatie, Setari > Porneste cu Windows.
 #ifndef UNICODE
 #define UNICODE
 #define _UNICODE
@@ -32,7 +34,7 @@ const int BTN_GO = 100, BTN_OPEN = 101;
 // ------------------------------------------------------------------ texte (RO / EN / RU)
 int lang = 1;
 enum S {
-    S_TITLE, S_INSTALL_Q, S_UPDATE_Q, S_INSTALL_TXT, S_LICENSE_LINK, S_INSTALL_BTN, S_UPDATE_BTN, S_AUTOSTART,
+    S_TITLE, S_INSTALL_Q, S_UPDATE_Q, S_INSTALL_TXT, S_LICENSE_LINK, S_INSTALL_BTN, S_UPDATE_BTN,
     S_DONE, S_DONE_TXT, S_OPEN, S_CLOSE, S_ERR_WRITE, S_ERR_RUNNING,
     S_UN_TITLE, S_UN_Q, S_UN_TXT, S_UN_PURGE, S_UN_BTN, S_UN_DONE, S_COUNT
 };
@@ -49,11 +51,11 @@ const wchar_t* TXT[S_COUNT][3] = {
     {L"<a href=\"lic\">Citește licența</a>", L"<a href=\"lic\">Read the license</a>", L"<a href=\"lic\">Прочитать лицензию</a>"},
     {L"Instalează", L"Install", L"Установить"},
     {L"Actualizează", L"Update", L"Обновить"},
-    {L"Pornește NimbusMON odată cu Windows (doar widget-urile)", L"Start NimbusMON with Windows (widgets only)", L"Запускать NimbusMON вместе с Windows (только виджеты)"},
+
     {L"NimbusMON a fost instalat.", L"NimbusMON has been installed.", L"NimbusMON установлен."},
-    {L"Îl găsești în meniul Start și pe desktop. Se dezinstalează din Setări Windows › Aplicații.",
-     L"You'll find it in the Start menu and on the desktop. Uninstall it from Windows Settings › Apps.",
-     L"Ярлыки — в меню «Пуск» и на рабочем столе. Удаление — в Параметры Windows › Приложения."},
+    {L"Îl găsești în meniul Start și pe desktop. Pornirea cu Windows o activezi din aplicație: Setări › Pornește cu Windows. Se dezinstalează din Setări Windows › Aplicații.",
+     L"You'll find it in the Start menu and on the desktop. To start it with Windows, turn on Settings › Start with Windows in the app. Uninstall it from Windows Settings › Apps.",
+     L"Ярлыки — в меню «Пуск» и на рабочем столе. Автозапуск включается в приложении: Настройки › Запускать вместе с Windows. Удаление — в Параметры Windows › Приложения."},
     {L"Deschide NimbusMON", L"Open NimbusMON", L"Открыть NimbusMON"},
     {L"Închide", L"Close", L"Закрыть"},
     {L"Nu am putut scrie:\n%s", L"Could not write:\n%s", L"Не удалось записать:\n%s"},
@@ -188,10 +190,10 @@ int install(bool quiet) {
     wstring dir = installDir(), exe = dir + L"\\NimbusMON.exe";
     wstring title = Fmt(T(S_TITLE), NM_VERSION_W);
     wstring prev = installedVersion();
-    bool autostart = true;
+
     if (!quiet) {
         wstring q = prev.empty() ? T(S_INSTALL_Q) : Fmt(T(S_UPDATE_Q), NM_VERSION_W);
-        if (ask(title, q, Fmt(T(S_INSTALL_TXT), dir), prev.empty() ? T(S_INSTALL_BTN) : T(S_UPDATE_BTN), T(S_AUTOSTART), true, &autostart, true) != BTN_GO)
+        if (ask(title, q, Fmt(T(S_INSTALL_TXT), dir), prev.empty() ? T(S_INSTALL_BTN) : T(S_UPDATE_BTN), nullptr, false, nullptr, true) != BTN_GO)
             return 1;
     }
     if (!closeApp()) { if (!quiet) info(title, T(S_ERR_RUNNING), L"", true); return 2; }
@@ -225,7 +227,8 @@ int install(bool quiet) {
         regDw(k, L"EstimatedSize", (fa.nFileSizeLow / 1024) * 2 + 64);
         RegCloseKey(k);
     }
-    setAutostart(exe, autostart);
+    // ce a ramas de la o dezinstalare anterioara (uninstall.exe mutat in %TEMP%)
+    { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); DeleteFileW((wstring(t) + L"NimbusMON-uninstall.exe").c_str()); }
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
 
     if (quiet) return 0;
@@ -246,17 +249,23 @@ int install(bool quiet) {
 }
 
 // ------------------------------------------------------------------ dezinstalare
-// Pasul 1 (uninstall.exe din folderul aplicatiei): confirma, apoi se copiaza in %TEMP% si continua de acolo,
-// pentru ca un exe nu se poate sterge pe sine cat ruleaza.
-// Pasul 2 (copia din %TEMP%): sterge fisierele cunoscute, scurtaturile si cheile, apoi se sterge si ea.
+// Totul se face in acelasi proces, fara copii in %TEMP% si fara cmd.exe ascuns (tipare pe care antivirusurile
+// le asociaza cu programele rau intentionate). Un exe nu se poate sterge cat ruleaza, dar se poate muta:
+// la final uninstall.exe se muta in %TEMP% (NimbusMON-uninstall.exe), de unde il sterge Windows sau
+// urmatoarea instalare.
 void removeFile(const wstring& p) { SetFileAttributesW(p.c_str(), FILE_ATTRIBUTE_NORMAL); DeleteFileW(p.c_str()); }
+wstring tempLeftover() { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); return wstring(t) + L"NimbusMON-uninstall.exe"; }
 
-int uninstallRun(const wstring& dir, bool purge, bool quiet, DWORD parent) {
-    if (HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, parent)) { WaitForSingleObject(p, 10000); CloseHandle(p); }
+int uninstallRun(const wstring& dir, bool purge, bool quiet) {
     wstring title = T(S_UN_TITLE);
     if (!closeApp()) { if (!quiet) info(title, T(S_ERR_RUNNING), L"", true); return 2; }
     // doar fisierele instalate de noi; folderul se sterge doar daca a ramas gol
-    for (auto* f : {L"\\NimbusMON.exe", L"\\uninstall.exe", L"\\LICENSE.md"}) removeFile(dir + f);
+    for (auto* f : {L"\\NimbusMON.exe", L"\\LICENSE.md"}) removeFile(dir + f);
+    wstring self = selfPath(), un = dir + L"\\uninstall.exe";
+    if (!_wcsicmp(self.c_str(), un.c_str())) {
+        removeFile(tempLeftover());
+        MoveFileExW(self.c_str(), tempLeftover().c_str(), MOVEFILE_REPLACE_EXISTING);  // pe alt disc nu reuseste: ramane in folder
+    } else removeFile(un);
     RemoveDirectoryW(dir.c_str());
     removeFile(knownFolder(FOLDERID_Programs) + L"\\NimbusMON.lnk");
     removeFile(knownFolder(FOLDERID_Desktop) + L"\\NimbusMON.lnk");
@@ -269,25 +278,13 @@ int uninstallRun(const wstring& dir, bool purge, bool quiet, DWORD parent) {
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     if (!quiet) info(title, T(S_UN_DONE), L"", false);
-    // copia temporara se sterge dupa ce iese
-    wstring cmd = L"cmd.exe /c ping 127.0.0.1 -n 3 >nul & del /f /q \"" + selfPath() + L"\"";
-    STARTUPINFOW si{sizeof si}; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE;
-    PROCESS_INFORMATION pi{};
-    if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     return 0;
 }
 
 int uninstall(bool quiet) {
     bool purge = false;
     if (!quiet && ask(T(S_UN_TITLE), T(S_UN_Q), T(S_UN_TXT), T(S_UN_BTN), T(S_UN_PURGE), false, &purge, false, true) != BTN_GO) return 1;
-    wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
-    wstring copy = wstring(tmp) + L"NimbusMON-uninstall.exe";
-    if (!CopyFileW(selfPath().c_str(), copy.c_str(), FALSE)) return uninstallRun(installDir(), purge, quiet, 0);
-    wstring cmd = L"\"" + copy + L"\" /uninstall-run " + std::to_wstring(GetCurrentProcessId()) + (purge ? L" /purge" : L"") + (quiet ? L" /quiet" : L"");
-    STARTUPINFOW si{sizeof si}; PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return uninstallRun(installDir(), purge, quiet, 0);
-    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
-    return 0;
+    return uninstallRun(installDir(), purge, quiet);
 }
 }  // namespace
 
@@ -299,8 +296,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR cmd, int) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     bool quiet = wcsstr(cmd, L"/quiet") || wcsstr(cmd, L"/S");
     int rc;
-    if (const wchar_t* r = wcsstr(cmd, L"/uninstall-run ")) rc = uninstallRun(installDir(), wcsstr(cmd, L"/purge") != nullptr, quiet, (DWORD)_wtoi(r + 15));
-    else if (wcsstr(cmd, L"/uninstall")) rc = uninstall(quiet);
+    if (wcsstr(cmd, L"/uninstall")) rc = uninstall(quiet);
     else rc = install(quiet);
     CoUninitialize();
     return rc;

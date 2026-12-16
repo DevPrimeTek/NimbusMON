@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+- Installer: removed the patterns that made antivirus programs flag it. Uninstalling no longer copies itself to %TEMP% and no longer deletes itself through a hidden `cmd` / `ping` command; the installer no longer adds NimbusMON to Windows startup on its own (turn it on in the app: Settings › Start with Windows). Existing startup entries are kept on update.
+
 ## 1.3.1
 
 - "Why is my PC slow?" is now "What to optimize": the page doesn't run a scan, it lists what can be improved from the last minute of data.
