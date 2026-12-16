@@ -106,7 +106,7 @@ void drawPanel(float w, float h) {
     struct Tl { wchar_t ic; uint32_t icc; const wchar_t* t; wstring v; uint32_t vc; } tl[6] = {
         {T::I::thermo, T::cCpu, L"CPU", L.tempSrc ? F(L"%.0f °C", L.cpuTemp) : wstring(L"—"), levelRgb(L.tempSrc == 2 ? L.cpuTemp : NAN, 80, 90, T::text)},
         {T::I::gpu, T::cGpu, L"GPU", fmtVal(gp.temp, VF_DEG), levelRgb(gp.temp, 80, 87, T::text)},
-        {0, T::cFan, tr(L"Vent. GPU"), !std::isnan(gp.fanRpm) ? F(L"%.0f RPM", gp.fanRpm) : !std::isnan(gp.fan) ? F(L"%.0f%%", gp.fan) : wstring(L"—"), T::text},
+        {0, T::cFan, tr(L"Vent. GPU"), !std::isnan(gp.fanRpm) && (gp.fanRpm > 0 || gp.name.find(L"Laptop") == wstring::npos) ? F(L"%.0f RPM", gp.fanRpm) : !std::isnan(gp.fan) ? F(L"%.0f%%", gp.fan) : wstring(L"—"), T::text},
         {T::I::bolt, T::cPower, tr(L"Consum GPU"), gpuPower(gp, true), T::text},
         {T::I::chip, T::cRam, L"VRAM", gp.ok ? F(L"%.1f / %.0f GB", gp.memUsedMB / 1024, gp.memTotalMB / 1024) : wstring(L"—"), T::cVram},
         {T::I::pulse, T::muted, tr(L"CPU Freq."), F(L"%.2f GHz", L.freq / 1000), T::text}};

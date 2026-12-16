@@ -144,9 +144,11 @@ struct NvClient {
     got:
         g.ok = true; g.detailed = true;
         g.name = p.name; g.driver = p.driver;
-        g.temp = p.temp; g.util = p.util; g.memUtil = p.memUtil; g.memUsedMB = p.memUsedMB; g.memTotalMB = p.memTotalMB;
-        g.powerW = p.powerW; g.powerLimitW = p.powerLimitW; g.fan = p.fan; g.clockGr = p.clockGr; g.clockGrMax = p.clockGrMax;
-        g.clockMem = p.clockMem; g.pstate = p.pstate; g.pcieGen = p.pcieGen; g.pcieWidth = p.pcieWidth; g.throttle = p.throttle;
+        // NVML poate lipsi pe unele valori (ex. sarcina pe unele placi de laptop): pastreaza ce a citit D3DKMT
+        auto put = [](float& d, float s) { if (!std::isnan(s)) d = s; };
+        put(g.temp, p.temp); put(g.util, p.util); put(g.memUtil, p.memUtil); put(g.memUsedMB, p.memUsedMB); put(g.memTotalMB, p.memTotalMB);
+        put(g.powerW, p.powerW); put(g.powerLimitW, p.powerLimitW); put(g.fan, p.fan); put(g.clockGr, p.clockGr); put(g.clockGrMax, p.clockGrMax);
+        put(g.clockMem, p.clockMem); g.pstate = p.pstate; g.pcieGen = p.pcieGen; g.pcieWidth = p.pcieWidth; g.throttle = p.throttle;
         return true;
     }
 } nvc;
@@ -660,7 +662,12 @@ void Sensors::issues(std::vector<wstring>& crit, std::vector<wstring>& warn) {
     const GpuInfo& g = live.gpu;
     if (g.ok) {
         add(g.temp, 80, 87, F(tr(L"Temperatură GPU %.0f °C"), g.temp));
-        if (g.throttle & (0x20 | 0x40 | 0x08)) crit.push_back(tr(L"GPU-ul își reduce frecvența (limitare termică/hardware)"));
+        // Laptopurile raporteaza des "limitare termica (software)" la temperaturi normale: e politica de
+        // racire/consum a laptopului, nu o problema. Alerta apare doar cand placa e si fierbinte; limitarea
+        // hardware (0x40, 0x08) ramane avertisment.
+        bool hot = !std::isnan(g.temp) && g.temp >= 80;
+        if ((g.throttle & 0x20) && hot) (g.temp >= 87 ? crit : warn).push_back(tr(L"GPU-ul își reduce frecvența (limitare termică/hardware)"));
+        else if (g.throttle & (0x40 | 0x08)) (hot ? crit : warn).push_back(tr(L"GPU-ul își reduce frecvența (limitare termică/hardware)"));
     }
     float rp = live.memPct();
     add(rp, 85, 95, F(tr(L"RAM folosită %.0f%%"), rp));

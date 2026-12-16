@@ -213,6 +213,7 @@ void gauge(float cx, float cy, float r, float th, float pct, uint32_t col, const
 wstring fanText(const GpuInfo& g) {
     if (!std::isnan(g.fanRpm) && g.fanRpm > 0) return F(L"%.0f RPM", g.fanRpm);
     if (!std::isnan(g.fan)) return F(L"%.0f%%", g.fan);
+    if (g.name.find(L"Laptop") != wstring::npos) return tr(L"controlat de laptop");
     return g.fanRpm == 0 ? tr(L"oprit") : L"—";
 }
 wstring powerText(const GpuInfo& g) {
@@ -434,7 +435,7 @@ float drawGpu(float x, float y, float w, float h) {
 
     float c3 = (w - 2 * GAP) / 3;
     uint32_t uc = loadCol(gp.util, T::cGpu);
-    metricCard(x, y, c3, mh, tr(L"Încărcare"), fmtVal(gp.util, VF_PCT), uc, F(tr(L"controler memorie %.0f%%"), gp.memUtil), H_GPU, uc, 100);
+    metricCard(x, y, c3, mh, tr(L"Încărcare"), fmtVal(gp.util, VF_PCT), uc, std::isnan(gp.memUtil) ? wstring() : F(tr(L"controler memorie %.0f%%"), gp.memUtil), H_GPU, uc, 100);
     metricCard(x + c3 + GAP, y, c3, mh, tr(L"Temperatură"), fmtVal(gp.temp, VF_DEG), levelRgb(gp.temp, 80, 87, T::cWrite), L"", H_GPUT, T::cWrite, 100);
     metricCard(x + 2 * (c3 + GAP), y, c3, mh, tr(L"Consum"), powerText(gp), T::cPower,
                std::isnan(gp.powerLimitW) ? wstring() : F(tr(L"din %.0f W"), gp.powerLimitW), H_GPUW, T::cPower, 0);

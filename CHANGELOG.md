@@ -6,6 +6,14 @@
 - Desktop strips: a disk that cannot be read shows "—" instead of "0%".
 - Compact strip: shorter RAM used/total on machines with very large memory.
 
+## 1.2.1
+
+Fixes for laptop graphics cards:
+
+- No more false "critical issue": laptops report software thermal throttling at normal temperatures (their own cooling and power policy). It now raises a warning only when the GPU is also hot (80 °C), and a critical alert from 87 °C. Hardware throttling stays a warning.
+- GPU fan on laptops shows "laptop-controlled" instead of "off" (NVIDIA cannot read fans the laptop controls).
+- GPU load no longer shows "—" and "memory controller nan%" on cards where NVIDIA does not report load: the Windows value is kept.
+
 ## 1.2.0
 
 - NimbusMON now focuses on monitoring. The Optimize tab (power plans, cleanup, DNS, TRIM, SFC/DISM, Explorer restart) and the startup programs list moved to NimbusCHK, the separate cleanup app.
