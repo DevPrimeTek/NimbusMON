@@ -57,7 +57,9 @@ inline wstring fmtBytes(double b) {
 inline wstring fmtRate(double b) { return fmtBytes(b) + L"/s"; }
 inline wstring fmtDur(uint64_t sec) {
     uint64_t d = sec / 86400, h = sec % 86400 / 3600, m = sec % 3600 / 60;
-    return d ? F(L"%llu z %llu h %02llu m", d, h, m) : F(L"%llu h %02llu m", h, m);
+    extern int g_lang;                   // din lang.cpp: 0 ro, 1 en, 2 ru
+    static const wchar_t* dayU[] = {L"z", L"d", L"д"};
+    return d ? F(L"%llu %s %llu h %02llu m", d, dayU[(unsigned)g_lang < 3 ? g_lang : 0], h, m) : F(L"%llu h %02llu m", h, m);
 }
 inline wstring utf8(const char* s, int n = -1) {
     int len = MultiByteToWideChar(CP_UTF8, 0, s, n, nullptr, 0);
