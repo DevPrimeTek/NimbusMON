@@ -842,6 +842,56 @@ float drawProcs(float x, float y, float w, float h) {
     return y + th;
 }
 
+// restarturile si erorile grave din ultimele 30 de zile (jurnalul System al Windows)
+struct EvInfo { wstring title, detail; uint32_t col; wchar_t ic; };
+EvInfo evInfo(const SysEvent& e) {
+    switch (e.kind) {
+        case EV_CRASH: return {tr(L"Oprire neașteptată"), tr(L"curent pierdut, blocare sau buton ținut apăsat"), T::bad, T::I::power};
+        case EV_BSOD: return {tr(L"Ecran albastru"), e.detail, T::bad, T::I::warning};
+        case EV_GPU: return {tr(L"Driverul plăcii video a căzut"), tr(L"și și-a revenit singur"), T::warn, T::I::gpu};
+        case EV_HW: return {tr(L"Eroare hardware (WHEA)"), tr(L"raportată de procesor, memorie sau PCIe"), T::bad, T::I::chip};
+        case EV_UPDATE: return {tr(L"Restart pentru actualizări Windows"), L"", T::accent, T::I::sync};
+        case EV_USER: return {e.powerOff ? tr(L"Oprit de tine") : tr(L"Restart făcut de tine"), L"", T::muted, T::I::power};
+    }
+    return {F(e.powerOff ? tr(L"Oprire cerută de %s") : tr(L"Restart cerut de %s"), e.detail.c_str()), L"", T::muted, T::I::power};
+}
+bool evBad(const SysEvent& e) { return e.kind == EV_CRASH || e.kind == EV_BSOD || e.kind == EV_HW; }
+
+void drawEvents(float x, float y, float w, float h) {
+    card(x, y, w, h);
+    cardTitle(x, y, w, tr(L"Restarturi și erori"));
+    g.text(tr(L"ultimele 30 de zile"), x + PAD, y + 8, w - 2 * PAD, 30, T::fsSmall, 400, C(T::muted), AL_R);
+    if (!visible(y, h)) return;
+    auto& ev = g_sens.events;
+    if (!g_sens.eventsReady) { g.text(tr(L"Se citește jurnalul Windows…"), x + PAD, y + 44, w - 2 * PAD, 24, T::fsSmall, 400, C(T::muted)); return; }
+    int nBad = 0, nGpu = 0, nUpd = 0;
+    for (auto& e : ev) { nBad += evBad(e); nGpu += e.kind == EV_GPU; nUpd += e.kind == EV_UPDATE; }
+    // rezumatul: ce conteaza (opriri neasteptate, ecrane albastre) primul
+    wstring sum = nBad ? F(tr(L"%d opriri neașteptate sau ecrane albastre"), nBad) : wstring(tr(L"Nicio oprire neașteptată"));
+    g.icon(nBad ? T::I::warning : T::I::checkCircle, x + PAD, y + 40, 20, 24, 14, C(nBad ? T::bad : T::ok));
+    g.text(sum, x + PAD + 24, y + 40, w * 0.6f, 24, T::fsSmall, 700, C(nBad ? T::bad : T::ok));
+    wstring s2;
+    if (nGpu) s2 += F(tr(L"driver video: %d"), nGpu);
+    if (nUpd) s2 += (s2.empty() ? L"" : L"  ·  ") + F(tr(L"actualizări: %d"), nUpd);
+    g.text(s2, x + w * 0.5f, y + 40, w * 0.5f - PAD, 24, T::fsSmall, 400, C(T::muted), AL_R);
+    float rh = 26, yy = y + 70, bottom = y + h - 10;
+    if (ev.empty()) { g.text(tr(L"Windows nu a înregistrat restarturi sau erori."), x + PAD, yy, w - 2 * PAD, rh, T::fsSmall, 400, C(T::muted)); return; }
+    int shown = 0;
+    for (auto& e : ev) {
+        if (yy + rh > bottom - (shown + 1 < (int)ev.size() ? rh : 0)) break;
+        FILETIME ft{(DWORD)e.time, (DWORD)(e.time >> 32)}, lf; SYSTEMTIME st;
+        FileTimeToLocalFileTime(&ft, &lf); FileTimeToSystemTime(&lf, &st);
+        EvInfo in = evInfo(e);
+        g.text(F(L"%02d.%02d, %02d:%02d", st.wDay, st.wMonth, st.wHour, st.wMinute), x + PAD, yy, 90, rh, T::fsSmall, 400, C(T::muted));
+        g.icon(in.ic, x + PAD + 92, yy, 20, rh, 13, C(in.col));
+        float tx = x + PAD + 118, tw = g.textW(in.title, T::fsSmall, 600);
+        g.text(in.title, tx, yy, w - (tx - x) - PAD, rh, T::fsSmall, 600, C(evBad(e) || e.kind == EV_GPU ? in.col : T::text));
+        if (!in.detail.empty()) g.text(in.detail, tx + tw + 10, yy, std::max(0.f, w - (tx - x) - PAD - tw - 10), rh, T::fsSmall, 400, C(T::muted));
+        yy += rh; shown++;
+    }
+    if (shown < (int)ev.size()) g.text(F(tr(L"+%d mai vechi"), (int)ev.size() - shown), x + PAD + 118, yy, w - 2 * PAD, rh, T::fsSmall, 400, C(T::muted));
+}
+
 float drawSystem(float x, float y, float w, float h) {
     auto& S = g_sens.sys; auto& L = g_sens.live;
     if (!g_sens.sysReady) { g.text(tr(L"Se citesc informațiile…"), x, y, w, 30, T::fsBody, 400, C(T::muted)); return y + 30; }
@@ -882,7 +932,7 @@ float drawSystem(float x, float y, float w, float h) {
     // cardul de informatii ocupa spatiul ramas dupa dale si modulele RAM; randurile se distanteaza
     // intre 38 si 64 px, iar ce mai ramane merge la cardul RAM
     float rhRam = 26, tlh = 60;
-    float hm = 68 + std::max<size_t>(1, S.ram.size()) * rhRam + 10;
+    float hm = std::max(250.f, 68 + std::max<size_t>(1, S.ram.size()) * rhRam + 10);  // si loc pentru restarturi si erori
     float rp = std::clamp((yEnd - y - tlh - hm - 2 * GAP - 28) / NL, 38.f, 64.f);
     float hh = 28 + NL * rp;
     card(x, y, w, hh);
@@ -917,9 +967,12 @@ float drawSystem(float x, float y, float w, float h) {
     y += tlh + GAP;
 
     hm = std::max(hm, yEnd - y);
+    float ramW = std::floor((w - GAP) * 0.5f);
+    drawEvents(x + ramW + GAP, y, w - ramW - GAP, hm);
+    w = ramW;
     card(x, y, w, hm);
     cardTitle(x, y, w, tr(L"Module RAM"));
-    float iw = w - 2 * PAD, cx[] = {0, 0.32f, 0.52f, 0.76f, 0.88f};
+    float iw = w - 2 * PAD, cx[] = {0, 0.26f, 0.45f, 0.65f, 0.83f};
     const wchar_t* hd[] = {tr(L"Slot"), tr(L"Producător"), tr(L"Cod produs"), tr(L"Capacitate"), tr(L"Frecvență")};
     for (int i = 0; i < 5; i++) g.text(hd[i], x + PAD + cx[i] * iw, y + 40, iw * 0.2f, 26, T::fsSmall, 700, C(T::muted));
     float yy = y + 68;
@@ -1027,6 +1080,32 @@ float drawDiag(float x, float y, float w, float h) {
     ck.push_back({lv, T::I::power, tr(L"Ultima repornire"), F(tr(L"Pornit de %s"), fmtDur(L.uptimeSec).c_str()),
                   lv ? wstring(tr(L"Repornește PC-ul: eliberează memoria și termină actualizările în așteptare."))
                      : wstring(tr(L"Repornit de curând."))});
+    // stabilitate: opriri neasteptate, ecrane albastre, driverul video cazut (ultimele 7 zile, din jurnalul Windows)
+    if (g_sens.eventsReady) {
+        FILETIME now; GetSystemTimeAsFileTime(&now);
+        uint64_t lim = (((uint64_t)now.dwHighDateTime << 32) | now.dwLowDateTime) - 7ull * 86400 * 10000000;
+        int nCrash = 0, nBsod = 0, nGpu = 0, nHw = 0;
+        wstring lastCode;
+        for (auto& e : g_sens.events) {
+            if (e.time < lim) continue;
+            if (e.kind == EV_CRASH) nCrash++;
+            if (e.kind == EV_BSOD) { if (!nBsod) lastCode = e.detail; nBsod++; }
+            if (e.kind == EV_GPU) nGpu++;
+            if (e.kind == EV_HW) nHw++;
+        }
+        lv = nBsod || nHw || nCrash >= 2 ? 2 : nCrash || nGpu ? 1 : 0;
+        wstring d;
+        auto add = [&](int n, const wchar_t* t) { if (n) d += (d.empty() ? L"" : L"  ·  ") + F(t, n); };
+        add(nBsod, tr(L"ecrane albastre: %d")); add(nCrash, tr(L"opriri neașteptate: %d"));
+        add(nGpu, tr(L"driverul video a căzut: %d")); add(nHw, tr(L"erori hardware: %d"));
+        if (d.empty()) d = tr(L"Nicio oprire neașteptată în ultimele 7 zile");
+        wstring adv = nBsod && lastCode.find(L"0x116") == 0 ? wstring(tr(L"Ecranul albastru vine de la placa video: actualizează driverul plăcii video și verifică temperatura ei."))
+                    : nBsod || nHw ? wstring(tr(L"Actualizează driverele (mai ales chipset și placa video) și BIOS-ul. Dacă se repetă, testează memoria RAM cu „Diagnosticare memorie Windows”."))
+                    : nCrash ? wstring(tr(L"Dacă nu s-a luat curentul și nu ai ținut apăsat butonul de pornire, PC-ul s-a blocat: verifică temperaturile și sursa de alimentare."))
+                    : nGpu ? wstring(tr(L"Actualizează driverul plăcii video; dacă se repetă în jocuri, verifică temperatura și consumul plăcii."))
+                           : wstring(tr(L"Windows a pornit și s-a oprit normal. Detalii în tabul Sistem."));
+        ck.push_back({lv, T::I::shield, tr(L"Stabilitate"), d, adv});
+    }
     // bateria
     if (L.bat.present) {
         float hl = L.bat.health();

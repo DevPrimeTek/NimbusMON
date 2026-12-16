@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0
+
+- System tab: new "Restarts and errors" card with the last 30 days from the Windows event log: unexpected shutdowns, blue screens (with the stop code and its name, e.g. 0x116 VIDEO_TDR_FAILURE), graphics driver crashes, hardware errors (WHEA), and restarts requested by you, by Windows Update or by another program. No administrator rights needed. The RAM modules card now shares the row with it.
+- "What to optimize": new "Stability" check for the last 7 days, with advice that depends on what happened (graphics card blue screen, other blue screens or hardware errors, freezes, graphics driver crashes).
+
 ## 1.4.0
 
 - Charts: 24-hour and 7-day history. Every chart (Overview, GPU, Storage) has "5 min / 24 h / 7 days" buttons. One value per minute is kept for 7 days in %APPDATA%\NimbusMON\history.bin (about 1.2 MB), saved every 10 minutes and on exit, so the history survives restarts. Minutes when NimbusMON wasn't running show as gaps.
@@ -20,7 +25,6 @@
 
 Candidates for the next versions, most useful first. Nothing here is promised; the order can change.
 
-- Recent restarts and serious errors from the Windows event log: blue screens, unexpected shutdowns, crashed drivers.
 - Gaming session summary: min / average / max temperatures, power and load for the duration of a game, and whether the graphics card throttled.
 - Report to send to someone: an HTML file with the components, disk health, temperatures and alerts, for a technician or a forum.
 - Network traffic per process in the Processes tab.

@@ -65,6 +65,17 @@ struct Live {
 
 enum HistId { H_CPU, H_RAM, H_GPU, H_GPUT, H_CPUT, H_GPUW, H_VRAM, H_DR, H_DW, H_RX, H_TX, H_FREQ, H_GMEM, H_DACT, H_COUNT };
 
+// restarturi si erori grave din jurnalul Windows (events.cpp)
+enum { EV_CRASH, EV_BSOD, EV_GPU, EV_HW, EV_UPDATE, EV_USER, EV_OTHER };
+struct SysEvent {
+    uint64_t time = 0;       // FILETIME (UTC)
+    int kind = EV_OTHER;
+    std::wstring detail;     // codul ecranului albastru sau programul care a cerut restartul
+    bool powerOff = false;   // oprire, nu restart (doar pentru cele cerute)
+    bool fromPower = false;  // din Kernel-Power 41
+};
+std::vector<SysEvent> readSysEvents(int days);
+
 // istoric lung: o valoare pe minut (media si maximul) pentru fiecare HistId, 7 zile, salvat pe disc (history.cpp)
 struct LongHist {
     static const int SLOTS = 7 * 24 * 60;
@@ -100,6 +111,8 @@ public:
     bool gpuProcsOk = false;        // contoarele "GPU Engine" exista pe acest sistem
     float gpuEng[GPU_ENG_COUNT] = {NAN, NAN, NAN, NAN};  // incarcarea pe parti ale placii video, NAN = nu exista
     std::vector<LhmRow> lhm;
+    std::vector<SysEvent> events;  // ultimele 30 de zile, cele mai noi primele
+    bool eventsReady = false;
     SysInfo sys;
     bool sysReady = false, disksReady = false, lhmOk = false;
     uint64_t startedTick = GetTickCount64();
