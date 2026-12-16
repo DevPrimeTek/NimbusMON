@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0
+
+- "Save report" on the System tab: one HTML file (no scripts, nothing external, prints cleanly) for a technician or a forum, in the app's language. It has a summary (current alerts, unexpected shutdowns in the last 30 days, disk problems, uptime), the system and its parts, RAM modules, the graphics card, disks with health, temperature and power-on hours, partitions, average and maximum load, temperatures and power over the last 24 hours, restarts and errors, and the last gaming sessions. It contains the PC name, but no user name, serial numbers or network addresses. You choose where to save it, then it opens in the browser.
+- Restarts and errors are now always listed newest first.
+
 ## 1.6.0
 
 - Gaming sessions: a session starts by itself when the graphics card stays above 50% load for a minute and ends after 2 minutes under 25% (short pauses such as menus don't split it). For each session NimbusMON keeps the game (the program most often in the foreground), the date, the duration, and the average and maximum CPU and GPU load, CPU and GPU temperature, GPU power and video memory, plus how much of the time the graphics card slowed down because of heat or hit its power limit. While a session runs, the NVIDIA driver data stays on so this is known even with the window closed. The last 20 sessions longer than 5 minutes are kept in %APPDATA%\NimbusMON\games.txt and shown on the new "Gaming sessions" page (button on the GPU tab); a notification sums up each session when it ends.
@@ -29,7 +34,6 @@
 
 Candidates for the next versions, most useful first. Nothing here is promised; the order can change.
 
-- Report to send to someone: an HTML file with the components, disk health, temperatures and alerts, for a technician or a forum.
 - Network traffic per process in the Processes tab.
 - Real CPU temperature without LibreHardwareMonitor on ASUS laptops (through the same interface as the fans); hard on other brands without a driver.
 - Keyboard shortcut that shows or hides the widgets, and a click-through mode for widgets.

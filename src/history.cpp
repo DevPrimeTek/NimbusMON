@@ -62,6 +62,21 @@ void LongHist::bucket(int id, int minutes, bool useMax, Ring& out) const {
     }
 }
 
+bool LongHist::range(int id, int minutes, float& a, float& m) const {
+    uint32_t now = nowMinute();
+    double s = 0; int k = 0; m = -INFINITY;
+    for (uint32_t t = now - (uint32_t)minutes + 1; t <= now; t++) {
+        float av, x;
+        if (t == curMin && n[id]) { av = float(sum[id] / n[id]); x = cmax[id]; }
+        else { int sl = t % SLOTS; if (stamp[sl] != t) continue; av = avg[sl][id]; x = mx[sl][id]; }
+        if (std::isnan(av)) continue;
+        s += av; k++; m = std::max(m, x);
+    }
+    a = k ? float(s / k) : NAN;
+    if (!k) m = NAN;
+    return k > 0;
+}
+
 bool LongHist::load(const std::wstring& path) {
     HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;

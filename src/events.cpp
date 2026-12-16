@@ -4,6 +4,7 @@
 // Se citeste doar cu API-ul de jurnal al Windows (wevtapi), fara drepturi de administrator.
 #include "sensors.h"
 #include <winevt.h>
+#include <algorithm>
 
 namespace {
 // numele celor mai dese coduri de ecran albastru
@@ -111,6 +112,8 @@ std::vector<SysEvent> readSysEvents(int days) {
     }
     if (ctx) EvtClose(ctx);
     EvtClose(h);
+    // jurnalul nu le intoarce mereu in ordine stricta: cele mai noi primele
+    std::stable_sort(out.begin(), out.end(), [](const SysEvent& a, const SysEvent& b) { return a.time > b.time; });
     // Kernel-Power 41 cu cod de ecran albastru se dubleaza cu evenimentul 1001 (scris dupa repornire): il pastram doar pe 1001
     std::vector<SysEvent> res;
     for (size_t i = 0; i < out.size(); i++) {

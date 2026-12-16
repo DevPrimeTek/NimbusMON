@@ -103,6 +103,8 @@ struct LongHist {
     bool load(const std::wstring& path);
     bool save(const std::wstring& path);
     void close() { flush(); }  // la iesire: scrie si minutul inceput
+    // media si maximul pe ultimele `minutes` minute; false = fara date
+    bool range(int id, int minutes, float& avg, float& mx) const;
 private:
     void flush();
 };

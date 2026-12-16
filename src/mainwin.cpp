@@ -10,9 +10,12 @@
 #include <psapi.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <commdlg.h>
 #include <map>
 
 HWND g_main = nullptr;
+
+bool writeReport(const wstring& path);  // report.cpp
 
 namespace {
 ID2D1HwndRenderTarget* rt = nullptr;
@@ -926,6 +929,24 @@ EvInfo evInfo(const SysEvent& e) {
     return {F(e.powerOff ? tr(L"Oprire cerută de %s") : tr(L"Restart cerut de %s"), e.detail.c_str()), L"", T::muted, T::I::power};
 }
 bool evBad(const SysEvent& e) { return e.kind == EV_CRASH || e.kind == EV_BSOD || e.kind == EV_HW; }
+wstring evText(const SysEvent& e) { EvInfo i = evInfo(e); return i.detail.empty() ? i.title : i.title + L"  ·  " + i.detail; }
+
+// raportul HTML: alegi unde se salveaza, apoi se deschide in browser
+void saveReport() {
+    wstring pc;
+    { Sensors::Shared s(g_sens); pc = g_sens.sys.pc; }
+    SYSTEMTIME st; GetLocalTime(&st);
+    wchar_t file[MAX_PATH];
+    wcsncpy_s(file, F(L"NimbusMON-%s-%04d-%02d-%02d.html", pc.empty() ? L"PC" : pc.c_str(), st.wYear, st.wMonth, st.wDay).c_str(), _TRUNCATE);
+    wstring filter = wstring(tr(L"Pagină web (*.html)")) + L'\0' + L"*.html" + L'\0' + L'\0';
+    OPENFILENAMEW of{sizeof of};
+    of.hwndOwner = g_main; of.lpstrFile = file; of.nMaxFile = MAX_PATH; of.lpstrFilter = filter.c_str(); of.lpstrDefExt = L"html";
+    of.lpstrTitle = tr(L"Salvează raportul");
+    of.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetSaveFileNameW(&of)) return;
+    if (!writeReport(file)) { MessageBoxW(g_main, tr(L"Raportul nu s-a putut salva acolo."), tr(L"Raport"), MB_ICONERROR); return; }
+    openShell(file);
+}
 
 void drawEvents(float x, float y, float w, float h) {
     card(x, y, w, h);
@@ -1488,6 +1509,10 @@ void paint() {
         float dw = std::max(220.f, g.textW(tr(L"Ce poți optimiza"), T::fsBody, 600) + 56);
         button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"Ce poți optimiza"), [] { diagOpen = true; }, BT_ACCENT, true, T::I::tip);
     }
+    if (tab == TB_SYS) {
+        float dw = std::max(200.f, g.textW(tr(L"Salvează raport"), T::fsBody, 600) + 56);
+        button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"Salvează raport"), [] { saveReport(); }, BT_ACCENT, true, T::I::list);
+    }
     if (tab == TB_GPU && !gamesOpen) {
         float dw = std::max(200.f, g.textW(tr(L"Sesiuni de joc"), T::fsBody, 600) + 56);
         button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"Sesiuni de joc"), [] { gamesOpen = true; }, BT_ACCENT, true, T::I::gpu);
@@ -1663,6 +1688,11 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, m, wp, lp);
 }
 }  // namespace
+
+// pentru raport (report.cpp): aceleasi texte ca in aplicatie
+wstring reportEvText(const SysEvent& e) { return evText(e); }
+bool reportEvBad(const SysEvent& e) { return evBad(e); }
+wstring reportGameName(const GameSession& s) { return gameName(s); }
 
 bool mainVisible() { return g_main && IsWindowVisible(g_main) && !IsIconic(g_main); }
 
