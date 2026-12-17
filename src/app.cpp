@@ -212,6 +212,8 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             mainOnTick();
             if (++n % 2 == 0) updateTray();
             notifyCheck();
+            // scurtatura ocupata (de alt program sau de instanta care tocmai se inchide): reincearca la ~5 s
+            if (g_set.hotkey && !hotkeyOk && n % 5 == 0) hotkeyApply();
             return 0;
         }
         case WM_HOTKEY:
@@ -410,6 +412,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    // elibereaza scurtatura inainte de oprirea senzorilor (pana la 3 s): instanta pornita ca administrator o poate lua
+    UnregisterHotKey(g_host, 1);
     g_sens.stop();
     Shell_NotifyIconW(NIM_DELETE, &nid);
     return 0;

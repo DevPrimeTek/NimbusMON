@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.1
+
+- Ctrl+Alt+W did not work after restarting NimbusMON as administrator (the new instance tried to take the shortcut before the old one let go, and never tried again). The closing instance now releases it first, and NimbusMON retries every few seconds while the shortcut is taken.
+
 ## 1.10.0
 
 - ASUS laptops: real CPU temperature without LibreHardwareMonitor, read from the laptop's controller through the same ASUS interface as the fans (no driver, no administrator). It is used when LibreHardwareMonitor is not running, counts for alerts and notifications, and shows as "ASUS sensor" in the temperature source.
@@ -47,7 +51,26 @@
 
 ## Planned (not yet implemented)
 
-Everything planned so far is done. New ideas and requests are welcome as GitHub issues.
+Candidates for the next versions, most useful first. Nothing here is promised; the order can change. Ideas and requests are welcome as GitHub issues.
+
+- Update check: once a day, ask GitHub whether a newer version exists and show a quiet notification with a link (today the "Check for updates" button only opens the page). Can be turned off.
+- FPS in gaming sessions: average and 1% low frames per second for each session, from the same Windows source PresentMon uses (needs administrator, like the Network column).
+- Memory alert: a notification when RAM stays above 90% for a few minutes, naming the program that uses the most, with a link to the CPU & RAM tab.
+- Alert history: a list of the notifications already shown (hot CPU or GPU, full disk, disk problems, low battery) with date and time, on the System tab and in the report.
+- Disk health over time: remember wear, media errors and temperature once a day and warn when they change, not only when the disk already reports a critical problem.
+- Report as text: copy a short summary to the clipboard, ready to paste on a forum or in a chat, besides the HTML file.
+- Export history: save the 24-hour or 7-day charts as a CSV file.
+- Network in the widgets and on the Overview tab: which program uses the network the most right now (as administrator).
+- Signed installer: a free code-signing certificate for open-source projects (for example SignPath Foundation), so Windows SmartScreen stops asking.
+
+Still to check by hand on a real machine (built and tested in an isolated copy, but not used for real yet):
+
+- "Save report" with the Windows save dialog, and the graphics driver row in the report.
+- Ctrl+Alt+W after restarting as administrator (fixed in the next release; click-through confirmed working).
+- A real gaming session and its notification at the end.
+- History saved every 10 minutes, and the 5 min / 24 h / 7 days buttons on the charts.
+- CPU temperature on an ASUS laptop: it shows; still to compare with Armoury Crate or G-Helper and check that it rises under load.
+- RAM table columns on the System tab.
 
 
 ## 1.3.0
