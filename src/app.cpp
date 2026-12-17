@@ -9,6 +9,7 @@
 #include <map>
 
 Settings g_set;
+std::vector<AlertRec> g_alerts;
 HINSTANCE g_inst;
 HWND g_host = nullptr;
 
@@ -87,6 +88,36 @@ void updateTray() {
 struct NState { uint64_t since = 0, clearSince = 0; bool sent = false; };
 std::map<wstring, NState> nstate;
 uint64_t lastNotify = 0;
+wstring alertsPath;
+void loadAlerts() {
+    g_alerts.clear();
+    FILE* f = nullptr;
+    if (alertsPath.empty() || _wfopen_s(&f, alertsPath.c_str(), L"r, ccs=UTF-8") || !f) return;
+    wchar_t line[2048];
+    while (fgetws(line, 2048, f) && g_alerts.size() < 50) {
+        wstring s = line;
+        while (!s.empty() && (s.back() == L'\n' || s.back() == L'\r')) s.pop_back();
+        size_t a = s.find(L'\t'), b = a == wstring::npos ? a : s.find(L'\t', a + 1), c = b == wstring::npos ? b : s.find(L'\t', b + 1);
+        if (c == wstring::npos) continue;
+        g_alerts.push_back({_wcstoui64(s.substr(0, a).c_str(), nullptr, 10), s.substr(a + 1, b - a - 1), s.substr(b + 1, c - b - 1), s.substr(c + 1)});
+    }
+    fclose(f);
+}
+void saveAlerts() {
+    FILE* f = nullptr;
+    if (alertsPath.empty() || _wfopen_s(&f, alertsPath.c_str(), L"w, ccs=UTF-8") || !f) return;
+    auto clean = [](wstring s) { for (auto& ch : s) if (ch == L'\t' || ch == L'\n' || ch == L'\r') ch = L' '; return s; };
+    for (auto& a : g_alerts)
+        fwprintf(f, L"%llu\t%s\t%s\t%s\n", a.time, clean(a.key).c_str(), clean(a.title).c_str(), clean(a.text).c_str());
+    fclose(f);
+}
+void alertRecord(const wstring& key, const wstring& title, const wstring& text) {
+    FILETIME ft; GetSystemTimeAsFileTime(&ft);
+    g_alerts.insert(g_alerts.begin(), {((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime, key, title, text});
+    if (g_alerts.size() > 50) g_alerts.resize(50);
+    saveAlerts();
+    if (g_main) InvalidateRect(g_main, nullptr, FALSE);
+}
 int notifyTab = -1;  // tabul deschis la clic pe ultima notificare (-1 = cel de acum)
 
 void showNotification(const wstring& title, const wstring& text, bool warning = true, int tab = -1) {
@@ -149,6 +180,7 @@ void notifyCheck() {
             st.clearSince = 0;
             if (!st.sent && now - st.since >= a->hold && now - lastNotify >= 15000) {
                 showNotification(a->title, a->text, true, a->tab);
+                alertRecord(key, a->title, a->text);
                 st.sent = true; lastNotify = now;
             }
         } else {
@@ -421,6 +453,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
         wstring dir = iniPath.substr(0, iniPath.rfind(L'\\'));
         g_sens.histPath = dir + L"\\history.bin";
         g_sens.gamesPath = dir + L"\\games.txt";
+        alertsPath = dir + L"\\alerts.txt";
+        loadAlerts();
         g_sens.loadGames();
     }
     g_sens.start();

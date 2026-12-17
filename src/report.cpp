@@ -180,6 +180,19 @@ bool writeReport(const wstring& path) {
         }
         h << L"</section>\n";
 
+        // ---- alertele aratate de NimbusMON
+        h.h2(tr(L"Alerte NimbusMON"));
+        h << L"<section>";
+        if (g_alerts.empty()) h << L"<p class=\"muted\">" << esc(tr(L"Nicio alertă până acum.")) << L"</p>";
+        else {
+            h << L"<table>\n";
+            for (auto& a : g_alerts)
+                h << L"<tr><th>" << dateOf(a.time) << L"</th><td class=\"" << (a.key.rfind(L"smart", 0) == 0 ? L"bad" : L"warn") << L"\"><b>"
+                  << esc(a.title) << L"</b> " << esc(a.text) << L"</td></tr>\n";
+            h << L"</table>";
+        }
+        h << L"</section>\n";
+
         // ---- sesiuni de joc
         if (!g_sens.games.empty()) {
             h.h2(tr(L"Sesiuni de joc"));

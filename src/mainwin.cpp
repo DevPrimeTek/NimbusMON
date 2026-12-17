@@ -1402,11 +1402,45 @@ void saveReport() {
     trimSelf();
 }
 
+int evView = 0;  // 0 = restarturi si erori din jurnalul Windows, 1 = alertele aratate de NimbusMON
+void drawAlerts(float x, float y, float w, float h) {
+    int n = (int)g_alerts.size();
+    wstring sum = n ? F(tr(L"Alerte arătate: %d"), n) : wstring(tr(L"Nicio alertă până acum."));
+    g.icon(n ? T::I::warning : T::I::checkCircle, x + PAD, y + 52, 20, 24, 14, C(n ? T::warn : T::ok));
+    g.text(sum, x + PAD + 24, y + 52, w * 0.6f, 24, T::fsSmall, 700, C(n ? T::text : T::ok));
+    g.text(g_set.notify ? tr(L"ultimele 50") : tr(L"notificările sunt oprite în Setări"), x + w * 0.4f, y + 52, w * 0.6f - PAD, 24, T::fsSmall, 400,
+           C(T::muted), AL_R);
+    float rh = 26, yy = y + 82, bottom = y + h - 10;
+    if (!n) {
+        g.text(tr(L"Aici apar notificările arătate de NimbusMON: temperatură mare, memorie plină, disc plin sau cu probleme, baterie descărcată."),
+               x + PAD, yy, w - 2 * PAD, 60, T::fsSmall, 400, C(T::muted), TX_WRAP | TX_TOP);
+        return;
+    }
+    int shown = 0;
+    for (auto& a : g_alerts) {
+        if (yy + rh > bottom - (shown + 1 < n ? rh : 0)) break;
+        FILETIME ft{(DWORD)a.time, (DWORD)(a.time >> 32)}, lf; SYSTEMTIME st;
+        FileTimeToLocalFileTime(&ft, &lf); FileTimeToSystemTime(&lf, &st);
+        wchar_t ic = a.key == L"ram" ? T::I::ram : a.key == L"bat" ? T::I::battery : a.key == L"cpuT" || a.key == L"gpuT" ? T::I::thermo
+                   : T::I::disk;
+        uint32_t col = a.key.rfind(L"smart", 0) == 0 ? T::bad : T::warn;
+        g.text(F(L"%02d.%02d, %02d:%02d", st.wDay, st.wMonth, st.wHour, st.wMinute), x + PAD, yy, 90, rh, T::fsSmall, 400, C(T::muted));
+        g.icon(ic, x + PAD + 92, yy, 20, rh, 13, C(col));
+        float tx = x + PAD + 118, tw = g.textW(a.title, T::fsSmall, 600);
+        g.text(a.title, tx, yy, w - (tx - x) - PAD, rh, T::fsSmall, 600, C(T::text));
+        g.text(a.text, tx + tw + 10, yy, std::max(0.f, w - (tx - x) - PAD - tw - 10), rh, T::fsSmall, 400, C(T::muted));
+        tipAdd(x + PAD, yy, w - 2 * PAD, rh, a.title + L"\n" + a.text);
+        yy += rh; shown++;
+    }
+    if (shown < n) g.text(F(tr(L"+%d mai vechi"), n - shown), x + PAD + 118, yy, w - 2 * PAD, rh, T::fsSmall, 400, C(T::muted));
+}
 void drawEvents(float x, float y, float w, float h) {
     card(x, y, w, h);
-    cardTitle(x, y, w, tr(L"Restarturi și erori"));
-    g.text(tr(L"ultimele 30 de zile"), x + PAD, y + 8, w - 2 * PAD, 30, T::fsSmall, 400, C(T::muted), AL_R);
+    segBar(x + PAD, y + 10, {{tr(L"Restarturi și erori"), T::I::power, -1, evView == 0, [] { evView = 0; }},
+                             {tr(L"Alerte NimbusMON"), T::I::warning, -1, evView == 1, [] { evView = 1; }}});
     if (!visible(y, h)) return;
+    if (evView == 1) { drawAlerts(x, y, w, h); return; }
+    y += 12;
     auto& ev = g_sens.events;
     if (!g_sens.eventsReady) { g.text(tr(L"Se citește jurnalul Windows…"), x + PAD, y + 44, w - 2 * PAD, 24, T::fsSmall, 400, C(T::muted)); return; }
     int nBad = 0, nGpu = 0, nUpd = 0;
@@ -1418,6 +1452,7 @@ void drawEvents(float x, float y, float w, float h) {
     wstring s2;
     if (nGpu) s2 += F(tr(L"driver video: %d"), nGpu);
     if (nUpd) s2 += (s2.empty() ? L"" : L"  ·  ") + F(tr(L"actualizări: %d"), nUpd);
+    s2 += (s2.empty() ? L"" : L"  ·  ") + wstring(tr(L"ultimele 30 de zile"));
     g.text(s2, x + w * 0.5f, y + 40, w * 0.5f - PAD, 24, T::fsSmall, 400, C(T::muted), AL_R);
     float rh = 26, yy = y + 70, bottom = y + h - 10;
     if (ev.empty()) { g.text(tr(L"Windows nu a înregistrat restarturi sau erori."), x + PAD, yy, w - 2 * PAD, rh, T::fsSmall, 400, C(T::muted)); return; }

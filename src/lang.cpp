@@ -497,6 +497,12 @@ const Tr TABLE[] = {
     {L"Memoria e aproape plină", L"Memory is almost full", L"Память почти заполнена"},
     {L"RAM folosit %.0f%% de 3 minute. Cel mai mult: %s (%s). Clic pentru CPU & RAM.", L"RAM at %.0f%% for 3 minutes. Using the most: %s (%s). Click for CPU & RAM.", L"ОЗУ занято на %.0f%% уже 3 минуты. Больше всего: %s (%s). Нажмите, чтобы открыть «ЦП и ОЗУ»."},
     {L"RAM folosit %.0f%% de 3 minute. Clic pentru CPU & RAM.", L"RAM at %.0f%% for 3 minutes. Click for CPU & RAM.", L"ОЗУ занято на %.0f%% уже 3 минуты. Нажмите, чтобы открыть «ЦП и ОЗУ»."},
+    {L"Alerte NimbusMON", L"NimbusMON alerts", L"Оповещения NimbusMON"},
+    {L"Alerte arătate: %d", L"Alerts shown: %d", L"Показано оповещений: %d"},
+    {L"Nicio alertă până acum.", L"No alerts so far.", L"Оповещений пока не было."},
+    {L"ultimele 50", L"last 50", L"последние 50"},
+    {L"notificările sunt oprite în Setări", L"notifications are off in Settings", L"уведомления выключены в настройках"},
+    {L"Aici apar notificările arătate de NimbusMON: temperatură mare, memorie plină, disc plin sau cu probleme, baterie descărcată.", L"Notifications shown by NimbusMON appear here: high temperature, memory full, disk full or failing, low battery.", L"Здесь появляются уведомления NimbusMON: высокая температура, заполненная память, полный или неисправный диск, разряженная батарея."},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

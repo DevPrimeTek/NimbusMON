@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0
+
+- Alert history: every notification NimbusMON shows (hot CPU or GPU, memory full, disk almost full, failing disk, low battery) is kept with its date and time, the last 50, in alerts.txt next to the settings. On the System tab, the "Restarts and errors" card has a switch at the top to show "NimbusMON alerts" instead (hover a row for the whole text), and the report has its own "NimbusMON alerts" section.
+
 ## 1.12.0
 
 - Memory alert: when RAM stays above 90% for 3 minutes, a Windows notification says so and names the program using the most memory (Windows' own memory, such as Memory Compression, is left out). Clicking the notification opens the CPU & RAM tab. It follows the same "Windows notifications for problems" switch in Settings.
@@ -91,7 +95,6 @@ Candidates for the next versions, most useful first. Nothing here is promised; t
 
 - Update check: once a day, ask GitHub whether a newer version exists and show a quiet notification with a link (today the "Check for updates" button only opens the page). Can be turned off.
 - FPS in gaming sessions: average and 1% low frames per second for each session, from the same Windows source PresentMon uses (needs administrator, like the Network column).
-- Alert history: a list of the notifications already shown (hot CPU or GPU, full disk, disk problems, low battery) with date and time, on the System tab and in the report.
 - Disk health over time: remember wear, media errors and temperature once a day and warn when they change, not only when the disk already reports a critical problem.
 - Report as text: copy a short summary to the clipboard, ready to paste on a forum or in a chat, besides the HTML file.
 - Export history: save the 24-hour or 7-day charts as a CSV file.

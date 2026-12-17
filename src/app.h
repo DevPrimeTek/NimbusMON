@@ -31,6 +31,10 @@ struct Settings {
 };
 
 extern Settings g_set;
+
+// istoricul alertelor aratate (cele mai noi primele, cel mult 50); %APPDATA%\NimbusMON\alerts.txt
+struct AlertRec { uint64_t time; std::wstring key, title, text; };  // time = FILETIME (UTC)
+extern std::vector<AlertRec> g_alerts;
 extern HINSTANCE g_inst;
 extern HWND g_host;  // fereastra ascunsa (tray + mesaje)
 extern HWND g_main;  // fereastra principala (poate fi nullptr)
