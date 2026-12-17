@@ -1,6 +1,7 @@
 ﻿// Fereastra principala NimbusMON: fara rama Windows (bara de titlu e desenata de aplicatie),
 // UI "immediate mode" desenat integral cu Direct2D. Se deseneaza doar cand e vizibila;
 // cand e inchisa, render target-ul este eliberat.
+#include <memory>
 #include "app.h"
 #include "gfx.h"
 #include "lang.h"
@@ -29,6 +30,23 @@ struct Slider { D2D1_RECT_F r; int* v; int lo, hi; };
 std::vector<Slider> sliders;
 Slider drag{}; bool dragOn = false; uint64_t dragTick = 0;
 int hoverHit = -1;
+// eticheta (tooltip) desenata de aplicatie: zonele se strang la desen; apare dupa 400 ms peste aceeasi zona
+struct TipZone { D2D1_RECT_F r; wstring t; };
+std::vector<TipZone> tipZones;
+int tipZone = -1;           // zona de sub mouse
+bool tipShown = false;      // a trecut intarzierea
+bool tipSuppressed = false; // ascunsa dupa clic, pana iese mouse-ul din zona
+const UINT_PTR TIP_TIMER = 7;
+void tipAdd(float x, float y, float w, float h, const wstring& t) {
+    if (!t.empty()) tipZones.push_back({D2D1::RectF(x, y, x + w, y + h), t});
+}
+int tipAt(float x, float y) {
+    for (int i = (int)tipZones.size() - 1; i >= 0; i--) {
+        auto& r = tipZones[i].r;
+        if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return i;
+    }
+    return -1;
+}
 float mx = -1, my = -1;
 float clipT = 0, clipB = 1e9f;
 
@@ -153,21 +171,45 @@ float segBarW(const std::vector<SegItem>& it) {
     for (auto& i : it) s += segW(i) + 2;
     return s - 2;
 }
-float segBar(float x, float y, const std::vector<SegItem>& it) {
-    float w = segBarW(it);
+// fw > 0: bara umple exact fw, cu segmente egale (sau, daca un text nu incape, lungimea naturala + o parte egala din rest);
+// daca nici asa nu incape, renunta la iconite (steagurile raman)
+float segBar(float x, float y, const std::vector<SegItem>& it, float fw = 0) {
+    size_t n = it.size();
+    bool icons = true;
+    std::vector<float> nat(n), ws(n);
+    auto natural = [&](bool ic) {
+        float s = 0;
+        for (size_t k = 0; k < n; k++) {
+            nat[k] = ic ? segW(it[k]) : 24 + (it[k].flag >= 0 ? 24 : 0) + g.textW(it[k].t, T::fsBody, 600);
+            s += nat[k];
+        }
+        return s;
+    };
+    float sum = natural(true), inner = fw - 6 - 2 * float(n - 1);
+    if (fw > 0 && sum > inner) { icons = false; sum = natural(false); }
+    ws = nat;
+    float w = sum + 6 + 2 * float(n - 1);
+    if (fw > 0) {
+        float eq = inner / float(n);
+        bool eqOk = true;
+        for (float v : nat) if (v > eq) eqOk = false;
+        for (size_t k = 0; k < n; k++) ws[k] = eqOk ? eq : nat[k] + std::max(0.f, (inner - sum) / float(n));
+        w = fw;
+    }
     g.fill(x, y, w, SEG_H, T::dark ? C(0x000000, 0.22f) : C(0x1A2440, 0.06f), 9);
     g.stroke(x + .5f, y + .5f, w - 1, SEG_H - 1, C(T::border), 9, 1);
     float sx = x + 3;
-    for (auto& i : it) {
-        float sw2 = segW(i), da = i.enabled ? 1.f : 0.45f;
+    for (size_t k = 0; k < n; k++) {
+        auto& i = it[k];
+        float sw2 = ws[k], da = i.enabled ? 1.f : 0.45f;
         bool hv = i.enabled && region(sx, y + 3, sw2, 28, i.fn);
         if (i.sel) g.fill(sx, y + 3, sw2, 28, C(T::accent, da), 7);
         else if (hv) g.fill(sx, y + 3, sw2, 28, C(T::hover), 7);
         uint32_t c = i.sel ? T::onAccent : T::text;
-        float a = (i.sel || hv ? 1.f : 0.85f) * da, tx = sx + 12;
+        float a = (i.sel || hv ? 1.f : 0.85f) * da, tx = sx + std::floor((sw2 - nat[k]) / 2) + 12;
         if (i.flag >= 0) { drawFlag(std::round(tx), std::round(y + 11), i.flag); tx += 24; }
-        else if (i.ic) { g.icon(i.ic, tx, y + 3, 15, 28, 15, C(c, a)); tx += 21; }
-        g.text(i.t, tx, y + 3, sw2 - (tx - sx) - 8, 28, T::fsBody, 600, C(c, a));
+        else if (i.ic && icons) { g.icon(i.ic, tx, y + 3, 15, 28, 15, C(c, a)); tx += 21; }
+        g.text(i.t, tx, y + 3, sx + sw2 - tx - 4, 28, T::fsBody, 600, C(c, a));
         sx += sw2 + 2;
     }
     return x + w;
@@ -1597,45 +1639,88 @@ float drawAbout(float x, float y, float w, float) {
     return y + h;
 }
 
+// Setari: grila cu 2 coloane egale (12 px intre ele). Un card ocupa o coloana sau ambele; cardurile late au subblocuri
+// pe 2 coloane interne, cu linia dintre ele pe spatiul dintre coloanele grilei. Rand: numele la stanga, controlul aliniat
+// la dreapta blocului; daca nu incap pe un rand, controlul trece sub nume. Descrierea = eticheta la trecerea mouse-ului.
+struct SetRow {
+    wstring name, hint;                     // hint = descrierea, aratata ca eticheta
+    float ch;                               // inaltimea controlului
+    std::function<void(float, float)> draw;  // deseneaza controlul la (x, y)
+    float cw = 0;                           // latimea controlului
+    bool isBar = false;                     // bara de selectoare: in acelasi bloc, barele trec toate sub nume sau niciuna
+    std::function<float(float)> fit;        // glisorul isi scurteaza pista ca sa incapa langa nume (latimea disponibila)
+};
+const float SR_H = 34, SR_GAP = 6, SR_TOP = 44, SR_SUB = 24;  // rand, spatiu, sub titlul cardului, titlu de subbloc
+bool setStacked1(const SetRow& r, float pw) { return g.textW(r.name, T::fsBody, 600) + 16 + r.cw > pw - 2 * PAD; }
+// un bloc: daca o bara nu incape langa nume, toate barele din bloc trec sub nume (aspect unitar)
+bool setBarsStacked(const std::vector<SetRow>& rows, float pw) {
+    for (auto& r : rows) if (r.isBar && setStacked1(r, pw)) return true;
+    return false;
+}
+bool setStacked(const SetRow& r, float pw, bool bars) { return r.isBar ? bars : setStacked1(r, pw); }
+float setRowH(const SetRow& r, float pw, bool bars) { return setStacked(r, pw, bars) ? 24 + r.ch : std::max(SR_H, r.ch); }
+// glisoarele din bloc: aceeasi lungime, cat incape langa cel mai lung nume (intre 100 si 160)
+void setFit(std::vector<SetRow>& rows, float pw) {
+    float nw = 0;
+    for (auto& r : rows) if (r.fit) nw = std::max(nw, g.textW(r.name, T::fsBody, 600));
+    for (auto& r : rows) if (r.fit) r.cw = r.fit(pw - 2 * PAD - nw - 16);
+}
+float setRowsH(std::vector<SetRow>& rows, float pw) {
+    setFit(rows, pw);
+    bool bars = setBarsStacked(rows, pw);
+    float h = 0;
+    for (auto& r : rows) h += setRowH(r, pw, bars) + SR_GAP;
+    return rows.empty() ? 0 : h - SR_GAP;
+}
+// randurile unui bloc (card sau subbloc) care incepe la px si are latimea pw
+void setRowsDraw(float px, float y, float pw, std::vector<SetRow>& rows) {
+    setFit(rows, pw);
+    bool bars = setBarsStacked(rows, pw);
+    for (auto& r : rows) {
+        float rh = setRowH(r, pw, bars), nw = g.textW(r.name, T::fsBody, 600);
+        bool st = setStacked(r, pw, bars);
+        float ny = st ? y : y + (rh - 20) / 2;
+        g.text(r.name, px + PAD, ny, pw - 2 * PAD, 20, T::fsBody, 600, C(T::text));
+        if (!r.hint.empty()) {  // linie punctata fina sub nume: are eticheta
+            for (float dx = 0; dx < nw; dx += 3) g.fill(px + PAD + dx, ny + 19, 1, 1, C(T::muted, 0.7f));
+            tipAdd(px + PAD, ny, nw, 22, r.hint);
+        }
+        float cx = px + pw - PAD - r.cw, cy = st ? y + 24 : y + (rh - r.ch) / 2;
+        if (!r.hint.empty()) tipAdd(cx, cy, r.cw, r.ch, r.hint);
+        r.draw(cx, cy);
+        y += rh + SR_GAP;
+    }
+}
+void subTitle(float px, float y, float pw, const wstring& t) { g.text(t, px + PAD, y, pw - 2 * PAD, 18, T::fsSmall, 600, C(T::muted)); }
+
+// Setari pe o axa verticala la 2/5 din latime (nu pe mijloc): coloana stanga, ingusta, tine alegerile simple, cea dreapta
+// controalele mari. Pe fiecare rand cardurile au aceeasi inaltime si se intalnesc pe axa; cardul Aplicatie e taiat de ea.
+void setName(const wstring& n, const wstring& hint, float x, float y, float w, float size = T::fsBody, float a = 1) {
+    g.text(n, x, y, w, 20, size, 600, C(T::text, a));
+    if (hint.empty()) return;
+    float nw = std::min(w, g.textW(n, size, 600));
+    for (float dx = 0; dx < nw; dx += 3) g.fill(x + dx, y + 19, 1, 1, C(T::muted, 0.7f));
+    tipAdd(x, y, nw, 22, hint);
+}
 float drawSettings(float x, float y, float w, float ah) {
     if (aboutOpen) return drawAbout(x, y, w, ah);
-    // Toate randurile au eticheta in coloana din stanga si controalele de la acelasi x (cx), in toate cardurile.
-    // Alegerile sunt bare de selectoare (34 px); un rand = 34 + 8. Pagina incape fara derulare la marimea implicita.
-    const float lx = 190, RS = 42, TR = 40, BP = 14;  // rand cu bara (34 + 8), rand cu comutator, margine jos
-    const float cx = x + PAD + lx;
-    auto label = [&](const wstring& t, const wstring& hint, float yy) {
-        if (hint.empty()) { g.text(t, x + PAD, yy, lx - 10, SEG_H, T::fsBody, 600, C(T::text)); return; }
-        g.text(t, x + PAD, yy - 1, lx - 10, 19, T::fsBody, 600, C(T::text));
-        g.text(hint, x + PAD, yy + 18, lx - 10, 18, T::fsSmall, 400, C(T::muted));
+    const float cw2 = std::floor((w - GAP) * 0.4f), x2 = x + cw2 + GAP, w2 = w - cw2 - GAP, axis = x + cw2 + GAP / 2;
+    const float FB = 22 + SEG_H, FB_GAP = 10;  // nume deasupra + bara pe toata latimea
+    auto tog = [](const wstring& n, const wstring& h, bool on, std::function<void()> fn) {
+        return SetRow{n, h, 26, [on, fn](float cx, float cy) { toggle(cx, cy, on, fn); }, 46};
     };
-    float yy;
-    auto row = [&](const wchar_t* t, const wchar_t* hint, bool on, std::function<void()> fn) {
-        g.text(t, x + PAD, yy - 1, w - 2 * PAD - 60, 19, T::fsBody, 600, C(T::text));
-        g.text(hint, x + PAD, yy + 18, w - 2 * PAD - 70, 18, T::fsSmall, 400, C(T::muted));
-        toggle(x + w - PAD - 46, yy + 4, on, fn);
-        yy += TR;
+    auto fullBar = [&](float px, float yy, float pw, const wstring& n, const std::vector<SegItem>& it, float a = 1) {
+        setName(n, L"", px + PAD, yy, pw - 2 * PAD, T::fsBody, a);
+        segBar(px + PAD, yy + 22, it, pw - 2 * PAD);
     };
-    auto note = [&](float ex, const wstring& t, uint32_t col = T::muted, int wt = 400) {
-        g.text(t, ex + 14, yy, x + w - PAD - ex - 14, SEG_H, T::fsSmall, wt, C(col), TX_WRAP);
-    };
-    const float top = 42;
 
-    // ---- Aspect
+    // ---- rand 1: Aspect | Widget-uri pe desktop (stil si widget-urile afisate)
     std::vector<SegItem> th = {
         {tr(L"Întunecată"), T::I::moon, -1, g_set.theme == TH_DARK, [] { g_set.theme = TH_DARK; saveSettings(); applyTheme(); }},
         {tr(L"Luminoasă"), T::I::sun, -1, g_set.theme == TH_LIGHT, [] { g_set.theme = TH_LIGHT; saveSettings(); applyTheme(); }},
         {tr(L"Ca Windows"), T::I::monitor, -1, g_set.theme == TH_SYSTEM, [] { g_set.theme = TH_SYSTEM; saveSettings(); applyTheme(); }}};
     std::vector<SegItem> ln;
     for (int l = 0; l < LANG_COUNT; l++) ln.push_back({LANG_NAMES[l], 0, l, g_lang == l, [l] { setLanguage(l); }});
-    float h = top + RS + SEG_H + BP;
-    card(x, y, w, h);
-    cardTitle(x, y, w, tr(L"Aspect"));
-    yy = y + top;
-    label(tr(L"Temă"), L"", yy); segBar(cx, yy, th); yy += RS;
-    label(tr(L"Limbă"), L"", yy); segBar(cx, yy, ln);
-    y += h + GAP;
-
-    // ---- Widget-uri pe desktop
     std::vector<SegItem> md;
     {
         struct { const wchar_t* t; wchar_t ic; int m; } modes[] = {
@@ -1646,58 +1731,100 @@ float drawSettings(float x, float y, float w, float ah) {
             md.push_back({m.t, m.ic, -1, g_set.widgetMode == v, [v] { g_set.widgetMode = v; saveSettings(); widgetsApply(); }});
         }
     }
-    bool sepOn = g_set.widgetMode == WM_SEPARATE;  // randul cu widget-urile separate apare doar la stilul Separate
+    bool sepOn = g_set.widgetMode == WM_SEPARATE;  // widget-urile separate se aleg doar la stilul Separate; bara sta mereu acolo
     std::vector<SegItem> sp;
-    if (sepOn) {
+    {
         const wchar_t* names[] = {L"", L"CPU", L"GPU", L"RAM", tr(L"Disc"), tr(L"Rețea"), tr(L"Stocare")};
         const wchar_t icons[] = {0, T::I::cpu, T::I::gpu, T::I::ram, T::I::gauge, T::I::net, T::I::disk};
         for (int k = W_SEP_FIRST; k < W_SEP_END; k++)
-            sp.push_back({names[k], icons[k], -1, g_set.sep[k], [k] { g_set.sep[k] = !g_set.sep[k]; saveSettings(); widgetsApply(); }});
+            sp.push_back({names[k], icons[k], -1, g_set.sep[k], [k] { g_set.sep[k] = !g_set.sep[k]; saveSettings(); widgetsApply(); }, sepOn});
     }
-    h = top + (sepOn ? 4 : 3) * RS + 4 * TR - 6 + BP;
-    card(x, y, w, h);
-    cardTitle(x, y, w, tr(L"Widget-uri pe desktop"));
-    yy = y + top;
-    label(tr(L"Stil"), L"", yy); segBar(cx, yy, md); yy += RS;
-    if (sepOn) { label(tr(L"Afișate"), L"", yy); segBar(cx, yy, sp); yy += RS; }
-    float slw = std::min(320.f, w - 2 * PAD - lx - 64);
-    label(tr(L"Opacitate"), L"", yy);
-    slider(cx, yy, slw, SEG_H, g_set.opacity, 30, 100); yy += RS;
-    label(tr(L"Opacitate fundal"), tr(L"Cât se vede desktopul prin ele."), yy);
-    slider(cx, yy, slw, SEG_H, g_set.bgOpacity, 0, 100); yy += RS;
-    row(tr(L"Mereu deasupra ferestrelor"), tr(L"Altfel widget-urile stau pe desktop, sub ferestre."), g_set.topmost,
-        [] { g_set.topmost = !g_set.topmost; saveSettings(); widgetsApply(); });
-    row(tr(L"Blochează poziția"), tr(L"Împiedică mutarea accidentală a widget-urilor."), g_set.locked,
-        [] { g_set.locked = !g_set.locked; saveSettings(); });
-    row(tr(L"Clic prin widget-uri"), tr(L"Clicurile ajung la ce e dedesubt; widget-urile nu se mai pot muta. Se oprește din meniul de lângă ceas."),
-        g_set.clickThrough, [] { g_set.clickThrough = !g_set.clickThrough; saveSettings(); widgetsApply(); });
-    row(tr(L"Scurtătura Ctrl+Alt+W"), hotkeyOk ? tr(L"Ascunde sau arată widget-urile oricând, de oriunde.")
-                                               : tr(L"Ctrl+Alt+W e folosită deja de alt program."),
-        g_set.hotkey, [] { g_set.hotkey = !g_set.hotkey; saveSettings(); hotkeyApply(); });
+    float h = SR_TOP + 2 * FB + FB_GAP + PAD - 2;
+    card(x, y, cw2, h);
+    cardTitle(x, y, cw2, tr(L"Aspect"));
+    fullBar(x, y + SR_TOP, cw2, tr(L"Temă"), th);
+    fullBar(x, y + SR_TOP + FB + FB_GAP, cw2, tr(L"Limbă"), ln);
+    card(x2, y, w2, h);
+    cardTitle(x2, y, w2, tr(L"Widget-uri pe desktop"));
+    fullBar(x2, y + SR_TOP, w2, tr(L"Stil"), md);
+    fullBar(x2, y + SR_TOP + FB + FB_GAP, w2, tr(L"Afișate"), sp, sepOn ? 1.f : 0.5f);
     y += h + GAP;
 
-    // ---- Aplicatie
-    std::vector<SegItem> tt, iv;
-    for (int t : {80, 85, 90, 95})
-        tt.push_back({F(L"%d °C", t), T::I::thermo, -1, g_set.notifyTemp == t, [t] { g_set.notifyTemp = t; saveSettings(); }, g_set.notify});
+    // ---- rand 2: Transparenta (glisoare pe toata latimea) | Comportament (placute 2x2)
+    struct Sl { const wchar_t* n; const wchar_t* h; int* v; int lo, hi; } sls[] = {
+        {tr(L"Opacitate"), tr(L"Cât de opace sunt widget-urile."), &g_set.opacity, 30, 100},
+        {tr(L"Opacitate fundal"), tr(L"Cât se vede desktopul prin ele."), &g_set.bgOpacity, 0, 100}};
+    struct Tl { const wchar_t* n; wstring h; bool on; std::function<void()> fn; } tls[] = {
+        {tr(L"Mereu deasupra ferestrelor"), tr(L"Altfel widget-urile stau pe desktop, sub ferestre."), g_set.topmost,
+         [] { g_set.topmost = !g_set.topmost; saveSettings(); widgetsApply(); }},
+        {tr(L"Blochează poziția"), tr(L"Împiedică mutarea accidentală a widget-urilor."), g_set.locked, [] { g_set.locked = !g_set.locked; saveSettings(); }},
+        {tr(L"Clic prin widget-uri"), tr(L"Clicurile ajung la ce e dedesubt; widget-urile nu se mai pot muta. Se oprește din meniul de lângă ceas."),
+         g_set.clickThrough, [] { g_set.clickThrough = !g_set.clickThrough; saveSettings(); widgetsApply(); }},
+        {tr(L"Scurtătura Ctrl+Alt+W"), hotkeyOk ? tr(L"Ascunde sau arată widget-urile oricând, de oriunde.") : tr(L"Ctrl+Alt+W e folosită deja de alt program."),
+         g_set.hotkey, [] { g_set.hotkey = !g_set.hotkey; saveSettings(); hotkeyApply(); }}};
+    const float SL_H = 22 + 28, SL_GAP = 10, body = 2 * SL_H + SL_GAP;
+    h = SR_TOP + body + PAD - 2;
+    card(x, y, cw2, h);
+    cardTitle(x, y, cw2, tr(L"Transparență"));
+    for (int k = 0; k < 2; k++) {
+        float yy = y + SR_TOP + k * (SL_H + SL_GAP);
+        setName(sls[k].n, sls[k].h, x + PAD, yy, cw2 - 2 * PAD);
+        float sw = cw2 - 2 * PAD - 8 - 58;
+        tipAdd(x + PAD, yy + 22, cw2 - 2 * PAD, 28, sls[k].h);
+        slider(x + PAD + 8, yy + 22, sw, 28, *sls[k].v, sls[k].lo, sls[k].hi);
+    }
+    card(x2, y, w2, h);
+    cardTitle(x2, y, w2, tr(L"Comportament"));
+    const float tw = std::floor((w2 - 2 * PAD - 8) / 2), tlh = (body - 8) / 2;
+    for (int k = 0; k < 4; k++) {
+        float tx = x2 + PAD + (k % 2) * (tw + 8), ty = y + SR_TOP + (k / 2) * (tlh + 8);
+        g.fill(tx, ty, tw, tlh, T::dark ? C(0x000000, 0.18f) : C(0x1A2440, 0.04f), 9);
+        g.stroke(tx + .5f, ty + .5f, tw - 1, tlh - 1, C(T::border), 9, 1);
+        float avail = tw - 14 - 46 - 12 - 8;
+        if (g.textW(tls[k].n, T::fsBody, 600) <= avail) setName(tls[k].n, tls[k].h, tx + 14, ty + (tlh - 20) / 2, avail);
+        else {  // numele lung trece pe doua randuri, nu se taie
+            g.text(tls[k].n, tx + 14, ty + 2, avail, tlh - 4, T::fsBody, 600, C(T::text), TX_WRAP);
+            tipAdd(tx + 14, ty, avail, tlh, tls[k].h);
+        }
+        tipAdd(tx + tw - 12 - 46, ty + (tlh - 26) / 2, 46, 26, tls[k].h);
+        toggle(tx + tw - 12 - 46, ty + (tlh - 26) / 2, tls[k].on, tls[k].fn);
+    }
+    y += h + GAP;
+
+    // ---- rand 3: Aplicatie, taiat de axa: pornire si notificari | intervalul si pragul lor, rand cu rand
+    std::vector<SegItem> iv;
     for (int ms : {1000, 2000, 5000})
         iv.push_back({F(L"%d s", ms / 1000), T::I::clock, -1, g_set.interval == ms, [ms] { g_set.interval = ms; g_sens.intervalMs = ms; saveSettings(); }});
-    h = top + 2 * TR + 3 * RS - 8 + BP;
+    std::vector<SegItem> tt;
+    for (int t : {80, 85, 90, 95})
+        tt.push_back({F(L"%d °C", t), 0, -1, g_set.notifyTemp == t, [t] { g_set.notifyTemp = t; saveSettings(); }, g_set.notify});
+    SetRow L[2] = {tog(tr(L"Pornește cu Windows"), tr(L"Pornește în tray, doar cu widget-urile (fereastra se deschide la cerere)."), autostartEnabled(),
+                       [] { setAutostart(!autostartEnabled()); }),
+                   tog(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, disc aproape plin, disc cu probleme, baterie descărcată."), g_set.notify,
+                       [] { g_set.notify = !g_set.notify; saveSettings(); })};
+    const float rbw = std::max(segBarW(iv), segBarW(tt));  // cele doua bare din dreapta: aceeasi latime, segmente egale
+    auto eqBar = [rbw](std::vector<SegItem> it, const wstring& nm, const wstring& hn) {
+        return SetRow{nm, hn, SEG_H, [it, rbw](float cx, float cy) { segBar(cx, cy, it, rbw); }, rbw, true};
+    };
+    SetRow R[2] = {eqBar(iv, tr(L"Interval de actualizare"), tr(L"Interval mai mare = consum și mai mic.")),
+                   eqBar(tt, tr(L"Prag temperatură"), tr(L"Pentru procesor și placa video."))};
+    float rh[2], body3 = 0;
+    for (int k = 0; k < 2; k++) {
+        std::vector<SetRow> l{L[k]}, r{R[k]};
+        rh[k] = std::max(setRowsH(l, cw2), setRowsH(r, w2));
+        body3 += rh[k] + (k ? 0 : SR_GAP);
+    }
+    h = SR_TOP + body3 + PAD - 2;
     card(x, y, w, h);
     cardTitle(x, y, w, tr(L"Aplicație"));
-    yy = y + top;
-    row(tr(L"Pornește cu Windows"), tr(L"Pornește în tray, doar cu widget-urile (fereastra se deschide la cerere)."), autostartEnabled(),
-        [] { setAutostart(!autostartEnabled()); });
-    row(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, disc aproape plin, disc cu probleme, baterie descărcată."), g_set.notify,
-        [] { g_set.notify = !g_set.notify; saveSettings(); });
-    label(tr(L"Prag temperatură"), tr(L"Pentru procesor și placa video."), yy);
-    segBar(cx, yy, tt); yy += RS;
-    label(tr(L"Interval de actualizare"), L"", yy);
-    note(segBar(cx, yy, iv), tr(L"Interval mai mare = consum și mai mic.")); yy += RS;
-    label(L"NimbusMON", L"", yy);  // Despre e acum in bara ferestrei (butonul „i”)
-    g.icon(T::I::pulse, cx, yy, 18, SEG_H, 13, C(T::ok));
-    g.text(F(tr(L"Consumul NimbusMON acum:  RAM %s (privat %s)  ·  CPU %.2f%%"), fmtBytes((double)selfWs).c_str(), fmtBytes((double)selfMem).c_str(), selfCpu),
-           cx + 24, yy, x + w - PAD - cx - 24, SEG_H, T::fsSmall, 600, C(T::ok), TX_WRAP);
+    g.fill(axis, y + SR_TOP, 1, body3, C(T::border));
+    float ay = y + SR_TOP;
+    for (int k = 0; k < 2; k++) {
+        std::vector<SetRow> l{L[k]}, r{R[k]};
+        setRowsDraw(x, ay + (rh[k] - setRowsH(l, cw2)) / 2, cw2, l);
+        setRowsDraw(x2, ay + (rh[k] - setRowsH(r, w2)) / 2, w2, r);
+        ay += rh[k] + SR_GAP;
+    }
     return y + h;
 }
 
@@ -1724,6 +1851,7 @@ void paint() {
     W = rc.right * 96.f / dpi; H = rc.bottom * 96.f / dpi;
     hits.clear();
     sliders.clear();
+    tipZones.clear();
     clipT = 0; clipB = 1e9f;
     rt->BeginDraw();
     rt->Clear(C(T::bg));
@@ -1789,9 +1917,18 @@ void paint() {
     titleButton(bx, bw, IsZoomed(g_main) ? T::I::restore : T::I::maximize, [] { ShowWindow(g_main, IsZoomed(g_main) ? SW_RESTORE : SW_MAXIMIZE); }); bx -= bw;
     titleButton(bx, bw, T::I::minimize, [] { ShowWindow(g_main, SW_MINIMIZE); }); bx -= bw + 6;
     titleButton(bx, bw, T::dark ? T::I::sun : T::I::moon, [] { g_set.theme = T::dark ? TH_LIGHT : TH_DARK; saveSettings(); applyTheme(); }); bx -= bw;
-    // Despre: ca in NimbusCHK, sus-dreapta, langa butonul de tema
-    titleButton(bx, bw, T::I::info, [] { tab = TB_SET; aboutOpen = true; diagOpen = gamesOpen = false; scrollY[TB_SET] = 0; }, false,
-                tr(L"Despre NimbusMON"), tab == TB_SET && aboutOpen);
+    // Despre: buton cu text, sus-dreapta, la 8 px de butonul de tema (ca in NimbusCHK)
+    {
+        wstring at = tr(L"Despre");
+        bool on = tab == TB_SET && aboutOpen;
+        float abw = g.textW(at, T::fsBody, 600) + 45, abx = bx + bw - 8 - abw, aby = (TOP - 30) / 2;
+        bool hv = region(abx, aby, abw, 30, [] { tab = TB_SET; aboutOpen = true; diagOpen = gamesOpen = false; scrollY[TB_SET] = 0; });
+        g.fill(abx, aby, abw, 30, C(hv ? T::hover : T::panel2), 9);
+        g.stroke(abx + .5f, aby + .5f, abw - 1, 29, on ? C(T::accent) : hv ? C(T::muted, 0.7f) : C(T::border), 9, 1);
+        uint32_t tc = on ? T::brandText : T::text;
+        g.icon(T::I::info, abx + 12, aby, 15, 30, 15, C(tc));
+        g.text(at, abx + 33, aby, abw - 45, 30, T::fsBody, 600, C(tc));
+    }
 
     // antet de pagina: titlu mare (+ stare), sub el o fraza (ca in NimbusCHK)
     float x = sw + 28, cw = W - x - 28;
@@ -1857,6 +1994,19 @@ void paint() {
         g.fill(W - 8, tp, 4, th, C(T::muted, 0.35f), 2);
     }
     rt->PopAxisAlignedClip();
+    if (tipShown && !tipSuppressed && tipZone >= 0 && tipZone < (int)tipZones.size()) {
+        // eticheta: panel2, chenar border, colturi 8, padding 8 x 10, max 360, la 8 px sub element (deasupra / spre stanga daca nu incape)
+        auto& z = tipZones[tipZone];
+        float tw = std::min(360.f, g.textW(z.t, T::fsSmall, 400) + 22);
+        int lines = g.textLines(z.t, tw - 20, T::fsSmall, 400);
+        float th = lines * 17.f + 16, tx = z.r.left, ty = z.r.bottom + 8;
+        if (tx + tw > W - 8) tx = W - 8 - tw;
+        if (ty + th > H - 8) ty = z.r.top - 8 - th;
+        g.fill(tx + 1, ty + 3, tw, th, C(0x000000, T::dark ? 0.35f : 0.12f), 9);
+        g.fill(tx, ty, tw, th, C(T::panel2), 8);
+        g.stroke(tx + .5f, ty + .5f, tw - 1, th - 1, C(T::border), 8, 1);
+        g.text(z.t, tx + 10, ty + 8, tw - 20, th - 16, T::fsSmall, 400, C(T::text), TX_WRAP | TX_TOP);
+    }
     if (!titleTip.empty()) {  // eticheta butonului din bara ferestrei, sub el, aliniata la dreapta
         float tw = g.textW(titleTip, T::fsSmall, 600) + 20, tx = std::min(titleTipX, W - 8.f) - tw;
         g.fill(tx, TOP + 4, tw, 26, C(T::panel2), 7);
@@ -1941,6 +2091,8 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         case WM_LBUTTONDOWN: {
             float x = GET_X_LPARAM(lp) * 96.f / dpi, y = GET_Y_LPARAM(lp) * 96.f / dpi;
+            if (tipShown && !tipSuppressed) { tipSuppressed = true; InvalidateRect(h, nullptr, FALSE); }
+            KillTimer(h, TIP_TIMER);
             for (auto& s : sliders)
                 if (x >= s.r.left - 10 && x < s.r.right + 10 && y >= s.r.top && y < s.r.bottom) {
                     drag = s; dragOn = true; dragTick = 0;
@@ -1960,9 +2112,26 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             TrackMouseEvent(&t);
             int hh = hitAt(mx, my);
             if (hh != hoverHit) { hoverHit = hh; InvalidateRect(h, nullptr, FALSE); }
+            int tz = tipAt(mx, my);
+            if (tz != tipZone) {
+                bool was = tipShown && !tipSuppressed;
+                tipZone = tz; tipShown = false; tipSuppressed = false;
+                if (tz >= 0) SetTimer(h, TIP_TIMER, 400, nullptr); else KillTimer(h, TIP_TIMER);
+                if (was) InvalidateRect(h, nullptr, FALSE);
+            }
             return 0;
         }
-        case WM_MOUSELEAVE: mx = my = -1; hoverHit = -1; InvalidateRect(h, nullptr, FALSE); return 0;
+        case WM_TIMER:
+            if (wp == TIP_TIMER) {
+                KillTimer(h, TIP_TIMER);
+                if (tipZone >= 0) { tipShown = true; InvalidateRect(h, nullptr, FALSE); }
+                return 0;
+            }
+            break;
+        case WM_MOUSELEAVE:
+            mx = my = -1; hoverHit = -1; tipZone = -1; tipShown = false; KillTimer(h, TIP_TIMER);
+            InvalidateRect(h, nullptr, FALSE);
+            return 0;
         case WM_SETCURSOR:
             if (LOWORD(lp) == HTCLIENT) { SetCursor(LoadCursor(nullptr, hoverHit >= 0 ? IDC_HAND : IDC_ARROW)); return TRUE; }
             break;

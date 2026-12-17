@@ -491,6 +491,9 @@ const Tr TABLE[] = {
     {L"Verificările din ultimul minut, cu ce poți face pentru fiecare.", L"Checks from the last minute, with what you can do for each.", L"Проверки за последнюю минуту и что можно сделать в каждом случае."},
     {L"Versiunea, autorul și licența.", L"Version, author and license.", L"Версия, автор и лицензия."},
     {L"Afișate", L"Shown", L"Показывать"},
+    {L"Transparență", L"Transparency", L"Прозрачность"},
+    {L"Comportament", L"Behavior", L"Поведение"},
+    {L"Cât de opace sunt widget-urile.", L"How opaque the widgets are.", L"Насколько непрозрачны виджеты."},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

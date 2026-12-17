@@ -46,6 +46,7 @@ struct Gfx {
     void text(const wstring& s, float x, float y, float w, float h, float size, int weight, D2D1_COLOR_F c, int flags = AL_L, int font = FT_TEXT);
     void icon(wchar_t glyph, float x, float y, float w, float h, float size, D2D1_COLOR_F c, int flags = AL_C);
     float textW(const wstring& s, float size, int weight, int font = FT_TEXT);
+    int textLines(const wstring& s, float w, float size, int weight, int font = FT_TEXT);  // randuri la rupere in latimea w
     void ring(float cx, float cy, float r, float th, float frac, D2D1_COLOR_F c, D2D1_COLOR_F bg);
     void bar(float x, float y, float w, float h, float frac, D2D1_COLOR_F c, D2D1_COLOR_F bg);
     // grafic linie cu zona semitransparenta; ymax <= 0 = autoscalare; span = esantioane pe latime

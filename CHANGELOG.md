@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.3
+
+- Settings have a new layout built on one vertical line at two fifths of the width, shared by every row: Appearance next to Desktop widgets, Transparency next to Behavior, and Application split by that line (start with Windows and notifications on the left, the update interval and the temperature threshold on the right, row by row). Selector bars fill their block with equal segments, so Theme and Language, Style and Shown line up exactly; "Shown" always stays in place and is greyed out unless the style is Separate. The four widget switches are tiles. NimbusMON's own usage left this page (it is in the lower left corner). Descriptions show in a small label when the mouse rests on a setting's name (dotted underline) or its control. Fits on one screen, also at 1120×760.
+- The About button at the top right is now a real button with its name ("About", with the "i" icon) instead of a lone icon, so it is easy to see; it is highlighted while the About page is open.
+
 ## 1.11.2
 
 - The About page opens from an "i" button at the top right of the window, next to the theme button (as in NimbusCHK); hovering it shows "About NimbusMON". The About button left Settings.

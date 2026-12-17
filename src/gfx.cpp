@@ -142,6 +142,19 @@ float Gfx::textW(const wstring& s, float size, int weight, int font) {
     return m.widthIncludingTrailingWhitespace;
 }
 
+int Gfx::textLines(const wstring& s, float w, float size, int weight, int font) {
+    IDWriteTextLayout* l = nullptr;
+    IDWriteTextFormat* f = fmt(size, weight, font);
+    f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    f->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+    HRESULT hr = dw->CreateTextLayout(s.c_str(), (UINT32)s.size(), f, std::max(1.f, w), 1000, &l);
+    f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);  // formatul e partajat: restul textului nu se rupe
+    if (FAILED(hr)) return 1;
+    DWRITE_TEXT_METRICS m; l->GetMetrics(&m);
+    l->Release();
+    return std::max(1, (int)m.lineCount);
+}
+
 void Gfx::ring(float cx, float cy, float r, float th, float frac, D2D1_COLOR_F c, D2D1_COLOR_F bg) {
     rt->DrawEllipse(D2D1::Ellipse({cx, cy}, r, r), B(bg), th);
     if (std::isnan(frac) || frac <= 0.004f) return;
