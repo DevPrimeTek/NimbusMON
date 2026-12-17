@@ -503,6 +503,19 @@ const Tr TABLE[] = {
     {L"ultimele 50", L"last 50", L"последние 50"},
     {L"notificările sunt oprite în Setări", L"notifications are off in Settings", L"уведомления выключены в настройках"},
     {L"Aici apar notificările arătate de NimbusMON: temperatură mare, memorie plină, disc plin sau cu probleme, baterie descărcată.", L"Notifications shown by NimbusMON appear here: high temperature, memory full, disk full or failing, low battery.", L"Здесь появляются уведомления NimbusMON: высокая температура, заполненная память, полный или неисправный диск, разряженная батарея."},
+    {L"Erori noi pe disc", L"New disk errors", L"Новые ошибки диска"},
+    {L"%s: %lld erori de citire noi (total %lld). Fă o copie de siguranță a datelor.", L"%s: %lld new read errors (%lld in total). Back up your data.", L"%s: новых ошибок чтения: %lld (всего %lld). Сделайте резервную копию данных."},
+    {L"Discul se uzează", L"The disk is wearing out", L"Диск изнашивается"},
+    {L"%s: viața rămasă a scăzut la %d%%.", L"%s: life left dropped to %d%%.", L"%s: остаток ресурса снизился до %d%%."},
+    {L"Rezerva discului scade", L"The disk's spare area is shrinking", L"Резерв диска уменьшается"},
+    {L"%s: rezerva a scăzut la %d%% (era %d%%).", L"%s: spare area dropped to %d%% (was %d%%).", L"%s: резерв снизился до %d%% (было %d%%)."},
+    {L"Discul e mai cald ca de obicei", L"The disk runs hotter than usual", L"Диск горячее обычного"},
+    {L"%s: %.0f °C azi, de obicei cel mult %.0f °C. Verifică aerisirea.", L"%s: %.0f °C today, usually at most %.0f °C. Check the airflow.", L"%s: %.0f °C сегодня, обычно не выше %.0f °C. Проверьте охлаждение."},
+    {L"Urmărit din %s", L"Tracked since %s", L"Отслеживается с %s"},
+    {L"viață rămasă %d%% → %d%%", L"life left %d%% → %d%%", L"остаток ресурса %d%% → %d%%"},
+    {L"erori %lld → %lld", L"errors %lld → %lld", L"ошибки %lld → %lld"},
+    {L"rezervă %d%% → %d%%", L"spare %d%% → %d%%", L"резерв %d%% → %d%%"},
+    {L"temp. max %.0f °C (7 zile)", L"max temp %.0f °C (7 days)", L"макс. темп. %.0f °C (7 дней)"},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

@@ -139,7 +139,12 @@ bool writeReport(const wstring& path) {
               << fmtBytes((double)d.size) << L"</td><td class=\"" << cls << L"\">" << esc(hl) << L"</td><td>" << num(d.temp, L"%.0f °C") << L"</td><td>"
               << (d.hours >= 0 ? F(L"%lld", d.hours) : wstring(L"—")) << L"</td></tr>\n";
         }
-        h << L"</table>\n<table style=\"margin-top:12px\"><thead><tr><th>" << esc(tr(L"Partiție")) << L"</th><th>" << esc(tr(L"Capacitate"))
+        h << L"</table>\n";
+        for (auto& d : g_sens.disks) {  // cum s-au schimbat in timp (o inregistrare pe zi)
+            wstring t = diskTrend(d);
+            if (!t.empty()) h << L"<p class=\"muted\">" << esc(d.model) << L": " << esc(t) << L"</p>\n";
+        }
+        h << L"<table style=\"margin-top:12px\"><thead><tr><th>" << esc(tr(L"Partiție")) << L"</th><th>" << esc(tr(L"Capacitate"))
           << L"</th><th>" << esc(tr(L"Liber")) << L"</th><th>" << esc(tr(L"Plin")) << L"</th></tr></thead>\n";
         for (auto& p : g_sens.parts) {
             if (!p.total) continue;
@@ -187,7 +192,7 @@ bool writeReport(const wstring& path) {
         else {
             h << L"<table>\n";
             for (auto& a : g_alerts)
-                h << L"<tr><th>" << dateOf(a.time) << L"</th><td class=\"" << (a.key.rfind(L"smart", 0) == 0 ? L"bad" : L"warn") << L"\"><b>"
+                h << L"<tr><th>" << dateOf(a.time) << L"</th><td class=\"" << (a.key.rfind(L"smart", 0) == 0 || a.key.rfind(L"dhErr", 0) == 0 ? L"bad" : L"warn") << L"\"><b>"
                   << esc(a.title) << L"</b> " << esc(a.text) << L"</td></tr>\n";
             h << L"</table>";
         }

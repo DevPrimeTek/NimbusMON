@@ -262,6 +262,7 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             mainOnTick();
             if (++n % 2 == 0) updateTray();
             notifyCheck();
+            diskHistUpdate();
             // scurtatura ocupata (de alt program sau de instanta care tocmai se inchide): reincearca la ~5 s
             if (g_set.hotkey && !hotkeyOk && n % 5 == 0) hotkeyApply();
             return 0;
@@ -299,6 +300,12 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, m, wp, lp);
 }
 }  // namespace
+
+void notifyAlert(const wstring& key, const wstring& title, const wstring& text) {
+    if (!g_set.notify) return;
+    showNotification(title, text);
+    alertRecord(key, title, text);
+}
 
 HICON appIconHandle() { return appIconBig; }
 
@@ -396,6 +403,7 @@ void setAutostart(bool on) {
 }
 
 void quitApp() {
+    diskHistFlush();
     saveSettings();
     Shell_NotifyIconW(NIM_DELETE, &nid);
     widgetsDestroy();
@@ -455,6 +463,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
         g_sens.gamesPath = dir + L"\\games.txt";
         alertsPath = dir + L"\\alerts.txt";
         loadAlerts();
+        diskHistInit(dir + L"\\diskhealth.txt");
         g_sens.loadGames();
     }
     g_sens.start();

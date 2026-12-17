@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.0
+
+- Disk health over time: once a day NimbusMON remembers each disk's life left, spare area, read errors, highest temperature, hours and data written (the last 120 days, in diskhealth.txt next to the settings). It warns, once per change, with a notification that also goes to the alert history, when there are new read errors, when life left drops below 50%, 25% or 10%, when the spare area drops by 10 points, and when a disk runs at least 8 °C hotter than its usual daily maximum. On the Storage tab, hovering a disk shows how it changed since tracking started; the report has the same line under each disk.
+
 ## 1.13.0
 
 - Alert history: every notification NimbusMON shows (hot CPU or GPU, memory full, disk almost full, failing disk, low battery) is kept with its date and time, the last 50, in alerts.txt next to the settings. On the System tab, the "Restarts and errors" card has a switch at the top to show "NimbusMON alerts" instead (hover a row for the whole text), and the report has its own "NimbusMON alerts" section.
@@ -95,7 +99,6 @@ Candidates for the next versions, most useful first. Nothing here is promised; t
 
 - Update check: once a day, ask GitHub whether a newer version exists and show a quiet notification with a link (today the "Check for updates" button only opens the page). Can be turned off.
 - FPS in gaming sessions: average and 1% low frames per second for each session, from the same Windows source PresentMon uses (needs administrator, like the Network column).
-- Disk health over time: remember wear, media errors and temperature once a day and warn when they change, not only when the disk already reports a critical problem.
 - Report as text: copy a short summary to the clipboard, ready to paste on a forum or in a chat, besides the HTML file.
 - Export history: save the 24-hour or 7-day charts as a CSV file.
 - Network in the widgets and on the Overview tab: which program uses the network the most right now (as administrator).

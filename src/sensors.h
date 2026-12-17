@@ -35,6 +35,12 @@ struct DiskHealth {
     double readTB = -1, writtenTB = -1;
 };
 
+// diskhist.cpp: sanatatea discurilor in timp (o inregistrare pe zi) si avertismentele la schimbari
+void diskHistInit(const std::wstring& file);
+void diskHistUpdate();  // la fiecare actualizare, pe firul interfetei
+void diskHistFlush();   // la iesire
+std::wstring diskTrend(const DiskHealth& d);  // "Urmarit din ... · viata ramasa ... · erori ..." sau ""
+
 struct ProcRow { DWORD pid; wstring name; float cpu; uint64_t mem; DWORD threads; float netRx = NAN, netTx = NAN; };  // net*: octeti/s, NAN = necunoscut
 
 // netprocs.cpp: trafic de retea pe proces (ETW, doar ca administrator)

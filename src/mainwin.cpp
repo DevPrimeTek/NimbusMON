@@ -1126,6 +1126,8 @@ float drawStorage(float x, float y, float w, float h) {
             float sx = x + PAD + 48 + cx[6] * iw;
             g.icon(bad || warn ? T::I::warning : d.healthRead ? T::I::checkCircle : T::I::info, sx, yy, 18, drh, 14, C(sc));
             g.text(st, sx + 24, yy, (1 - cx[6]) * iw - 24, drh, T::fsBody, 600, C(sc));
+            wstring tt = diskTrend(d);
+            if (!tt.empty()) tipAdd(x + PAD, yy, w - 2 * PAD, drh, tt);
         }
         yy += drh;
     }
@@ -1423,7 +1425,7 @@ void drawAlerts(float x, float y, float w, float h) {
         FileTimeToLocalFileTime(&ft, &lf); FileTimeToSystemTime(&lf, &st);
         wchar_t ic = a.key == L"ram" ? T::I::ram : a.key == L"bat" ? T::I::battery : a.key == L"cpuT" || a.key == L"gpuT" ? T::I::thermo
                    : T::I::disk;
-        uint32_t col = a.key.rfind(L"smart", 0) == 0 ? T::bad : T::warn;
+        uint32_t col = a.key.rfind(L"smart", 0) == 0 || a.key.rfind(L"dhErr", 0) == 0 ? T::bad : T::warn;
         g.text(F(L"%02d.%02d, %02d:%02d", st.wDay, st.wMonth, st.wHour, st.wMinute), x + PAD, yy, 90, rh, T::fsSmall, 400, C(T::muted));
         g.icon(ic, x + PAD + 92, yy, 20, rh, 13, C(col));
         float tx = x + PAD + 118, tw = g.textW(a.title, T::fsSmall, 600);
