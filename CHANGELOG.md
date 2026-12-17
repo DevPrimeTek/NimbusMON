@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.2
+
+- The NimbusMON name is now drawn from the brand artwork as vector shapes (sharp at any size, light and dark theme) instead of a font: title bar, welcome title, About page and the desktop panel widget.
+- NimbusMON's own memory grew by about 40 MB after "Save report" and stayed that way: the Windows save dialog loads parts of Explorer into the app. NimbusMON now releases that memory right after the report is saved (about 8 MB stays until the app is closed).
+
 ## 1.10.1
 
 - Ctrl+Alt+W did not work after restarting NimbusMON as administrator (the new instance tried to take the shortcut before the old one let go, and never tried again). The closing instance now releases it first, and NimbusMON retries every few seconds while the shortcut is taken.

@@ -1008,6 +1008,14 @@ bool evBad(const SysEvent& e) { return e.kind == EV_CRASH || e.kind == EV_BSOD |
 wstring evText(const SysEvent& e) { EvInfo i = evInfo(e); return i.detail.empty() ? i.title : i.title + L"  ·  " + i.detail; }
 
 // raportul HTML: alegi unde se salveaza, apoi se deschide in browser
+// compacteaza heap-urile si elibereaza paginile fizice nefolosite ale NimbusMON
+void trimSelf() {
+    HANDLE heaps[64];
+    DWORD n = GetProcessHeaps(64, heaps);
+    for (DWORD i = 0; i < n && i < 64; i++) HeapCompact(heaps[i], 0);
+    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+}
+
 void saveReport() {
     wstring pc;
     { Sensors::Shared s(g_sens); pc = g_sens.sys.pc; }
@@ -1019,9 +1027,11 @@ void saveReport() {
     of.hwndOwner = g_main; of.lpstrFile = file; of.nMaxFile = MAX_PATH; of.lpstrFilter = filter.c_str(); of.lpstrDefExt = L"html";
     of.lpstrTitle = tr(L"Salvează raportul");
     of.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!GetSaveFileNameW(&of)) return;
-    if (!writeReport(file)) { MessageBoxW(g_main, tr(L"Raportul nu s-a putut salva acolo."), tr(L"Raport"), MB_ICONERROR); return; }
-    openShell(file);
+    // dialogul incarca in proces componente ale Explorer-ului (~40 MB care raman): le eliberam dupa
+    bool ok = GetSaveFileNameW(&of);
+    if (ok && !writeReport(file)) MessageBoxW(g_main, tr(L"Raportul nu s-a putut salva acolo."), tr(L"Raport"), MB_ICONERROR);
+    else if (ok) openShell(file);
+    trimSelf();
 }
 
 void drawEvents(float x, float y, float w, float h) {
@@ -1565,12 +1575,11 @@ void paint() {
     float tw, hy = TOP + 8;
     if (tab == TB_OVERVIEW) {
         // prima pagina: bun venit + o fraza despre ce face aplicatia
-        wstring t = tr(L"Bine ai venit în Nimbus");
-        float t1 = g.textW(t, 24, 800, FT_DISPLAY), t2 = g.textW(L"MON", 24, 800, FT_DISPLAY);
+        wstring t = tr(L"Bine ai venit în");
+        float t1 = g.textW(t, 24, 800, FT_DISPLAY) + 10;
         hy = TOP - 2;
         g.text(t, x, hy, t1 + 4, 44, 24, 800, C(T::text), 0, FT_DISPLAY);
-        g.text(L"MON", x + t1, hy, t2 + 4, 44, 24, 800, C(T::brandText), 0, FT_DISPLAY);
-        tw = t1 + t2;
+        tw = t1 + g.wordmark(x + t1, hy + 3, 44, 24);
         g.text(tr(L"Urmărește în timp real procesorul, placa video, memoria și discurile și te anunță când ceva nu e în regulă."),
                x, TOP + 34, cw - (isAdmin() ? 0 : 210) - 250, 22, T::fsBody, 400, C(T::muted));
     } else {
@@ -1757,12 +1766,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             g_sens.wantProcs = false; g_sens.wantGpuProcs = false;
             g_sens.wantDetail = false;  // opreste procesul NVML
             saveSettings();             // memoreaza limita de consum GPU
-            {   // compacteaza heap-urile si elibereaza paginile fizice ramase de la desenarea ferestrei
-                HANDLE heaps[64];
-                DWORD n = GetProcessHeaps(64, heaps);
-                for (DWORD i = 0; i < n && i < 64; i++) HeapCompact(heaps[i], 0);
-                SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
-            }
+            trimSelf();  // paginile ramase de la desenarea ferestrei
             return 0;
         case WM_DESTROY: releaseRt(); g_main = nullptr; return 0;
     }

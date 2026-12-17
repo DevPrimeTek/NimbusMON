@@ -1,5 +1,6 @@
 // Punct de intrare: instanta unica, fereastra-gazda ascunsa, iconita in tray, setari, tema.
 #include "app.h"
+#include "wordmark.h"
 #include "gfx.h"
 #include "lang.h"
 #include "sensors.h"
@@ -415,6 +416,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
     // elibereaza scurtatura inainte de oprirea senzorilor (pana la 3 s): instanta pornita ca administrator o poate lua
     UnregisterHotKey(g_host, 1);
     g_sens.stop();
+    wordmarkRelease();
     Shell_NotifyIconW(NIM_DELETE, &nid);
     return 0;
 }

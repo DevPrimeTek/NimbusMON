@@ -83,7 +83,7 @@ void drawPanel(float w, float h) {
     background(w, h, 18);
     // antet
     g.logo(PAD + 2, 16, 20, T::dark ? 0xFFFFFF : T::text);
-    float sx = PAD + 32 + g.wordmark(PAD + 32, 10, 30, 15.5f) + 10;
+    float sx = PAD + 32 + g.wordmark(PAD + 32, 10, 30, 13.5f) + 8;
     uint32_t sc; wstring st = statusText(sc);
     g.circle(sx + 3, 26, 3.5f, C(sc));
     g.text(st, sx + 11, 10, w - 70 - sx - 11, 30, T::fsTiny, 600, C(sc));

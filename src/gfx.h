@@ -54,7 +54,9 @@ struct Gfx {
     void bars(float x, float y, float w, float h, const Ring& r, uint32_t col, float ymax, int span);
     // logo NimbusMON: "N" cu linia de puls turcoaz; gap = banda de culoarea fundalului in jurul pulsului
     void logo(float x, float y, float s, uint32_t nCol, bool gap = false, uint32_t gapCol = 0);
-    float wordmark(float x, float y, float h, float size);  // "Nimbus" + "MON" turcoaz; intoarce latimea
+    float wordmark(float x, float y, float h, float size);  // inscriptia NimbusMON (vectoriala); intoarce latimea
+    static float wordmarkW(float size);                     // latimea ei, fara desenare
+    static constexpr float WORDMARK_SCALE = 1.15f;          // inaltimea inscriptiei (cu linia curbata) fata de marimea fontului
     // ilustratii vectoriale
     void chipArt(float x, float y, float s);
     void gpuArt(float x, float y, float w, float h);

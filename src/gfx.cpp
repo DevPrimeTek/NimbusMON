@@ -1,4 +1,5 @@
 #include "gfx.h"
+#include "wordmark.h"
 
 ID2D1Factory* Gfx::d2d = nullptr;
 IDWriteFactory* Gfx::dw = nullptr;
@@ -235,13 +236,13 @@ void Gfx::logo(float x, float y, float s, uint32_t nCol, bool gap, uint32_t gapC
     rt->DrawGeometry(pl, B(C(T::brand)), th, roundCap);
     pl->Release();
 }
+// inscriptia vectoriala din imaginea de brand (wordmark.cpp), centrata vertical in [y, y+h];
+// size = marimea fontului pe care o inlocuieste (literele au cam aceeasi inaltime)
 float Gfx::wordmark(float x, float y, float h, float size) {
-    float w1 = textW(L"Nimbus", size, 800, FT_DISPLAY);
-    text(L"Nimbus", x, y, w1 + 4, h, size, 800, C(T::text), 0, FT_DISPLAY);
-    float w2 = textW(L"MON", size, 800, FT_DISPLAY);
-    text(L"MON", x + w1, y, w2 + 4, h, size, 800, C(T::brandText), 0, FT_DISPLAY);
-    return w1 + w2;
+    float wh = size * WORDMARK_SCALE;
+    return wordmarkDraw(rt, WM_NIMBUSMON, x, y + (h - wh) / 2, wh, C(T::text), C(WM_COLOR_MON), wh >= 18);
 }
+float Gfx::wordmarkW(float size) { return wordmarkWidth(WM_NIMBUSMON, size * WORDMARK_SCALE); }
 
 // ------------------------------------------------------------------ ilustratii (plate)
 void Gfx::chipArt(float x, float y, float s) {

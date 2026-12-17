@@ -455,6 +455,7 @@ const Tr TABLE[] = {
 {L"Ca administrator golește și cache-ul din memorie.", L"As administrator it also clears the memory cache.", L"От имени администратора также очищает кэш в памяти."},
 {L"senzor ASUS", L"ASUS sensor", L"датчик ASUS"},
 {L"senzor ASUS (controlerul laptopului)", L"ASUS sensor (laptop controller)", L"датчик ASUS (контроллер ноутбука)"},
+{L"Bine ai venit în", L"Welcome to", L"Добро пожаловать в"},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];
