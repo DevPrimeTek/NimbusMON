@@ -109,7 +109,7 @@ void drawPanel(float w, float h) {
         {0, T::cFan, tr(L"Vent. GPU"), !std::isnan(gp.fanRpm) && (gp.fanRpm > 0 || gp.fanKnown || gp.name.find(L"Laptop") == wstring::npos) ? F(L"%.0f RPM", gp.fanRpm) : !std::isnan(gp.fan) ? F(L"%.0f%%", gp.fan) : wstring(L"—"), T::text},
         {T::I::bolt, T::cPower, tr(L"Consum GPU"), gpuPower(gp, true), T::text},
         {T::I::chip, T::cRam, L"VRAM", gp.ok ? F(L"%.1f / %.0f GB", gp.memUsedMB / 1024, gp.memTotalMB / 1024) : wstring(L"—"), T::cVram},
-        {T::I::pulse, T::muted, tr(L"CPU Freq."), F(L"%.2f GHz", L.freq / 1000), T::text}};
+        {T::I::pulse, T::muted, tr(L"CPU Freq."), Fv(L"%.2f GHz", L.freq / 1000), T::text}};
     for (int i = 0; i < 6; i++) {
         float tx = PAD + (i % 2) * (cw + 8), ty = y + (i / 2) * 54;
         tile(tx, ty, cw, 46);
@@ -280,7 +280,7 @@ void drawSeparate(int k, float w, float h) {
         case W_CPU:
             sepHeader(w, T::I::chip, tr(L"Procesor"), T::cCpu);
             bigVal(F(L"%.0f%%", L.cpu), T::cCpu);
-            right(L.tempSrc ? F(L"%.0f °C", L.cpuTemp) : wstring(L"— °C"), levelRgb(L.tempSrc >= 2 ? L.cpuTemp : NAN, 80, 90, T::text), F(L"%.2f GHz", L.freq / 1000));
+            right(L.tempSrc ? F(L"%.0f °C", L.cpuTemp) : wstring(L"— °C"), levelRgb(L.tempSrc >= 2 ? L.cpuTemp : NAN, 80, 90, T::text), Fv(L"%.2f GHz", L.freq / 1000));
             miniChart(PAD, 84, iw, h - 84 - 10, H_CPU, T::cCpu, -1, 0, 100, 120);
             break;
         case W_GPU:

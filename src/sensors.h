@@ -155,6 +155,10 @@ public:
     void start();
     void stop();
     void requestSlow() { slowReq = true; }
+    // o problema gasita: nivel (2 critic, 1 avertisment), ce priveste (pentru butonul de actiune) si textul
+    enum IssueKind { IK_CPUTEMP, IK_BAT, IK_GPU, IK_RAM, IK_PART, IK_DISK };
+    struct Issue { int lvl; int kind; wstring msg; };
+    void issueList(std::vector<Issue>& out);  // cele critice primele; apelantul tine lock-ul
     void issues(std::vector<wstring>& crit, std::vector<wstring>& warn);  // apelantul tine lock-ul
 
     struct Shared { Sensors* s; Shared(Sensors& x) : s(&x) { AcquireSRWLockShared(&x.lk); } ~Shared() { ReleaseSRWLockShared(&s->lk); } };

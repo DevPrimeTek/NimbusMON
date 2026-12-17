@@ -49,6 +49,8 @@ inline wstring F(const wchar_t* fmt, ...) {
     va_list a; va_start(a, fmt); _vsnwprintf_s(buf, 512, _TRUNCATE, fmt, a); va_end(a);
     return buf;
 }
+// o singura valoare; "—" cat timp nu se stie (NAN), ca pe ecran sa nu apara "nan"
+inline wstring Fv(const wchar_t* fmt, double v) { return std::isnan(v) ? wstring(L"—") : F(fmt, v); }
 inline wstring fmtBytes(double b) {
     static const wchar_t* u[] = {L"B", L"KB", L"MB", L"GB", L"TB"};
     int i = 0;

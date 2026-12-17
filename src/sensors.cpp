@@ -968,35 +968,42 @@ void Sensors::loop() {
 
 // =================================================================== alerte
 void Sensors::issues(std::vector<wstring>& crit, std::vector<wstring>& warn) {
-    auto add = [&](float v, float w, float c, const wstring& msg) {
+    std::vector<Issue> v;
+    issueList(v);
+    for (auto& i : v) (i.lvl == 2 ? crit : warn).push_back(i.msg);
+}
+
+void Sensors::issueList(std::vector<Issue>& out) {
+    auto add = [&](float v, float w, float c, int k, const wstring& msg) {
         if (std::isnan(v)) return;
-        if (v >= c) crit.push_back(msg); else if (v >= w) warn.push_back(msg);
+        if (v >= c) out.push_back({2, k, msg}); else if (v >= w) out.push_back({1, k, msg});
     };
-    if (live.tempSrc >= 2) add(live.cpuTemp, 80, 90, F(tr(L"Temperatură CPU %.0f °C"), live.cpuTemp));
+    if (live.tempSrc >= 2) add(live.cpuTemp, 80, 90, IK_CPUTEMP, F(tr(L"Temperatură CPU %.0f °C"), live.cpuTemp));
     const BatteryInfo& b = live.bat;
     if (b.present && !b.ac && !std::isnan(b.pct) && b.pct <= 20)
-        (b.pct <= 10 ? crit : warn).push_back(F(tr(L"Baterie descărcată: %.0f%%"), b.pct));
+        out.push_back({b.pct <= 10 ? 2 : 1, IK_BAT, F(tr(L"Baterie descărcată: %.0f%%"), b.pct)});
     const GpuInfo& g = live.gpu;
     if (g.ok) {
-        add(g.temp, 80, 87, F(tr(L"Temperatură GPU %.0f °C"), g.temp));
+        add(g.temp, 80, 87, IK_GPU, F(tr(L"Temperatură GPU %.0f °C"), g.temp));
         // Laptopurile raporteaza des "limitare termica (software)" la temperaturi normale: e politica de
         // racire/consum a laptopului, nu o problema. Alerta apare doar cand placa e si fierbinte; limitarea
         // hardware (0x40, 0x08) ramane avertisment.
         bool hot = !std::isnan(g.temp) && g.temp >= 80;
-        if ((g.throttle & 0x20) && hot) (g.temp >= 87 ? crit : warn).push_back(tr(L"GPU-ul își reduce frecvența (limitare termică/hardware)"));
-        else if (g.throttle & (0x40 | 0x08)) (hot ? crit : warn).push_back(tr(L"GPU-ul își reduce frecvența (limitare termică/hardware)"));
+        if ((g.throttle & 0x20) && hot) out.push_back({g.temp >= 87 ? 2 : 1, IK_GPU, tr(L"GPU-ul își reduce frecvența (limitare termică/hardware)")});
+        else if (g.throttle & (0x40 | 0x08)) out.push_back({hot ? 2 : 1, IK_GPU, tr(L"GPU-ul își reduce frecvența (limitare termică/hardware)")});
     }
     float rp = live.memPct();
-    add(rp, 85, 95, F(tr(L"RAM folosită %.0f%%"), rp));
+    add(rp, 85, 95, IK_RAM, F(tr(L"RAM folosită %.0f%%"), rp));
     for (auto& p : parts) {
         if (!p.total) continue;
         float pct = 100.f * (p.total - p.free) / p.total;
-        add(pct, 85, 95, F(tr(L"Partiția %s ocupată %.0f%% (liber %s)"), p.root.c_str(), pct, fmtBytes((double)p.free).c_str()));
+        add(pct, 85, 95, IK_PART, F(tr(L"Partiția %s ocupată %.0f%% (liber %s)"), p.root.c_str(), pct, fmtBytes((double)p.free).c_str()));
     }
     for (auto& d : disks) {
-        if (d.critWarn > 0) crit.push_back(F(L"%s: avertisment critic SMART (cod %d)", d.model.c_str(), d.critWarn));
-        if (d.wear >= 0) add((float)d.wear, 80, 95, F(L"%s: uzură %d%%", d.model.c_str(), d.wear));
-        add(d.temp, 65, 75, F(L"%s: %.0f °C", d.model.c_str(), d.temp));
-        if (d.mediaErrors > 0) warn.push_back(F(L"%s: %lld erori de mediu", d.model.c_str(), d.mediaErrors));
+        if (d.critWarn > 0) out.push_back({2, IK_DISK, F(L"%s: avertisment critic SMART (cod %d)", d.model.c_str(), d.critWarn)});
+        if (d.wear >= 0) add((float)d.wear, 80, 95, IK_DISK, F(L"%s: uzură %d%%", d.model.c_str(), d.wear));
+        add(d.temp, 65, 75, IK_DISK, F(L"%s: %.0f °C", d.model.c_str(), d.temp));
+        if (d.mediaErrors > 0) out.push_back({1, IK_DISK, F(L"%s: %lld erori de mediu", d.model.c_str(), d.mediaErrors)});
     }
+    std::stable_sort(out.begin(), out.end(), [](const Issue& a, const Issue& b) { return a.lvl > b.lvl; });
 }

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.11.0
+
+- The Administrator button left the page title on every page: it is now at the bottom of the sidebar, above the quick status (a green dot when the app already has administrator rights). The line under the page title uses the full width.
+- Every page and sub-page has a short line under its title saying what it shows, as in NimbusCHK.
+- Sub-pages (About, Game sessions, What you can optimize) show their own name as the page title, with "Back" at the top right instead of an extra row.
+- Settings and About use one button shape everywhere: tiles with an icon above the name, the same width within a group. Theme and Language are stacked with matching tiles, and every settings row starts its controls at the same column. Widget styles have short names (Panel, Cards, Strip, Separate, Hidden).
+- Fewer cut-off texts: GPU details (VRAM in GB, no duplicate max clock), the S.M.A.R.T. table headers, the RAM modules table (slot, model, size, speed), "Max clock" on CPU & RAM, and long Russian labels in the totals card. The Sensors table hides the empty Min/Max columns when LibreHardwareMonitor is not running.
+- Settings: theme, language and widget style are picked from compact tiles with an icon above the name (flags for Romanian, English and Russian, drawn by the app). "Opacity" and "Background opacity" are sliders (30–100% and 0–100%) that change the desktop widgets live while you drag and are saved when you let go; the mouse wheel moves them by 5%.
+- The Overview page has a "Status and tips" card instead of "Alerts & status": the overall status ("All good" or the number of warnings) moved there from the page title, and each problem or tip has a button that does something: Free RAM, open Processes (sorted by CPU, with the busy program selected), Sensors, GPU, Storage or System. "Details" opens the full list of checks, which now has the same buttons. The "What you can optimize" button in the page title is gone.
+- Right after start the gauges, the RAM amount and the CPU frequency show "—" until the first reading, instead of "0%" or "nan GHz"; the app's own memory at the bottom of the sidebar shows from the first frame instead of "0 B".
+- Same window frame as NimbusCHK: no separate title bar, the sidebar runs the full height with only the app icon at the top (same place and size in both apps), wider sidebar (232 px) with larger tabs, the page title larger with a line under it, and the window buttons at the top right. The NimbusMON name stays in the welcome title, the About page and the panel widget. Default window size 1440 × 920, minimum 1120 × 760, as in NimbusCHK.
+
 ## 1.10.2
 
 - The NimbusMON name is now drawn from the brand artwork as vector shapes (sharp at any size, light and dark theme) instead of a font: title bar, welcome title, About page and the desktop panel widget.

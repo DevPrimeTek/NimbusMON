@@ -24,6 +24,10 @@ float dpi = 96, W = 0, H = 0;
 
 struct Hit { D2D1_RECT_F r; std::function<void()> fn; };
 std::vector<Hit> hits;
+// glisoarele desenate in cadrul curent; cel tras cu mouse-ul se aplica in timp real
+struct Slider { D2D1_RECT_F r; int* v; int lo, hi; };
+std::vector<Slider> sliders;
+Slider drag{}; bool dragOn = false; uint64_t dragTick = 0;
 int hoverHit = -1;
 float mx = -1, my = -1;
 float clipT = 0, clipB = 1e9f;
@@ -45,7 +49,7 @@ int histRange = 0;  // graficele: 0 = 5 minute, 1 = 24 de ore, 2 = 7 zile
 float selfCpu = 0; uint64_t selfMem = 0, selfWs = 0, selfPrevCpu = 0, selfPrevTick = 0;
 
 const float PAD = T::pad, GAP = T::gap, TOP = T::titleH;
-const float CONTENT_TOP = T::titleH + 62;
+const float CONTENT_TOP = 112;  // la fel ca in NimbusCHK
 
 // ------------------------------------------------------------------ primitive UI
 bool visible(float y, float h) { return y + h >= clipT && y <= clipB; }
@@ -56,7 +60,7 @@ bool region(float x, float y, float w, float h, std::function<void()> fn) {
     hits.push_back({D2D1::RectF(x, t, x + w, b), std::move(fn)});
     return mx >= x && mx < x + w && my >= t && my < b;
 }
-enum { BT_NORMAL, BT_ACCENT, BT_DANGER, BT_SELECTED, BT_GHOST, BT_OUTLINE };
+enum { BT_NORMAL, BT_ACCENT, BT_DANGER, BT_SELECTED, BT_GHOST, BT_OUTLINE, BT_CHOICE, BT_CHOICE_ON };
 void button(float x, float y, float w, float h, const wstring& t, std::function<void()> fn, int style = BT_NORMAL, bool enabled = true,
             wchar_t ic = 0) {
     bool hv = enabled && region(x, y, w, h, std::move(fn));
@@ -82,6 +86,14 @@ void button(float x, float y, float w, float h, const wstring& t, std::function<
             if (hv) g.fill(x, y, w, h, C(T::hover), T::radiusSm);
             tc = T::muted;
             break;
+        case BT_CHOICE_ON:  // alegerea curenta: chenar si fundal discret in accent (ca placile din Setari)
+            g.fill(x, y, w, h, C(T::accent, (T::dark ? 0.12f : 0.10f) * a), 9);
+            g.stroke(x + .5f, y + .5f, w - 1, h - 1, C(T::accent, a), 9, 1);
+            break;
+        case BT_CHOICE:
+            g.fill(x, y, w, h, C(T::panel2, a), 9);
+            g.stroke(x + .5f, y + .5f, w - 1, h - 1, hv ? C(T::muted, 0.7f) : C(T::border, a), 9, 1);
+            break;
         default:
             g.fill(x, y, w, h, C(hv ? T::hover : T::panel2, a), T::radiusSm);
             g.stroke(x, y, w, h, C(T::border, a), T::radiusSm, 1);
@@ -93,6 +105,98 @@ void button(float x, float y, float w, float h, const wstring& t, std::function<
         g.text(t, sx + 24, y, w - (sx - x) - 24, h, T::fsBody, 600, C(tc, enabled ? 1.f : 0.5f));
     } else
         g.text(t, x + 6, y, w - 12, h, T::fsBody, 600, C(tc, enabled ? 1.f : 0.5f), AL_C);
+}
+// steag mic (22 x 15), desenat vectorial: emoji-urile de steag nu apar in Windows. 0 RO, 1 EN, 2 RU (ordinea din LANG_NAMES)
+void drawFlag(float x, float y, int lang) {
+    const float w = 22, h = 15;
+    ID2D1RoundedRectangleGeometry* geo = nullptr;
+    ID2D1Layer* layer = nullptr;
+    Gfx::d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), 3, 3), &geo);
+    rt->CreateLayer(&layer);
+    if (geo && layer) rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), geo), layer);
+    if (lang == 0) {
+        const uint32_t c[3] = {0x002B7F, 0xFCD116, 0xCE1126};
+        for (int i = 0; i < 3; i++) g.fill(x + i * w / 3, y, w / 3 + (i < 2 ? .5f : 0), h, C(c[i]));
+    } else if (lang == 2) {
+        const uint32_t c[3] = {0xFFFFFF, 0x0039A6, 0xD52B1E};
+        for (int i = 0; i < 3; i++) g.fill(x, y + i * h / 3, w, h / 3 + (i < 2 ? .5f : 0), C(c[i]));
+    } else {  // Union Jack simplificat
+        g.fill(x, y, w, h, C(0x012169));
+        g.line(x, y, x + w, y + h, C(0xFFFFFF), 3.2f);
+        g.line(x, y + h, x + w, y, C(0xFFFFFF), 3.2f);
+        g.line(x, y, x + w, y + h, C(0xC8102E), 1.1f);
+        g.line(x, y + h, x + w, y, C(0xC8102E), 1.1f);
+        g.fill(x, y + h / 2 - 2.6f, w, 5.2f, C(0xFFFFFF));
+        g.fill(x + w / 2 - 2.6f, y, 5.2f, h, C(0xFFFFFF));
+        g.fill(x, y + h / 2 - 1.3f, w, 2.6f, C(0xC8102E));
+        g.fill(x + w / 2 - 1.3f, y, 2.6f, h, C(0xC8102E));
+    }
+    if (geo && layer) rt->PopLayer();
+    if (layer) layer->Release();
+    if (geo) geo->Release();
+    g.stroke(x, y, w, h, C(T::dark ? 0xFFFFFF : 0x000000, 0.22f), 3, 0.8f);
+}
+// placa de alegere (Tema, Limba, Stil): iconita sau steag sus, eticheta dedesubt; inaltime 50
+const float TILE_H = 50;
+float tileW(const wstring& t) { return std::max(78.f, g.textW(t, T::fsSmall, 600) + 20); }
+void tile(float x, float y, float w, const wstring& t, wchar_t ic, int flag, bool sel, std::function<void()> fn, bool enabled = true) {
+    bool hv = enabled && region(x, y, w, TILE_H, std::move(fn));
+    float da = enabled ? 1.f : 0.45f;
+    g.fill(x, y, w, TILE_H, sel ? C(T::accent, (T::dark ? 0.12f : 0.10f) * da) : C(T::panel2, da), 9);
+    g.stroke(x + .5f, y + .5f, w - 1, TILE_H - 1, sel ? C(T::accent, da) : hv ? C(T::muted, 0.7f) : C(T::border, da), 9, 1);
+    float a = (sel || hv ? 1.f : 0.8f) * da;
+    if (flag >= 0) drawFlag(std::round(x + w / 2 - 11), y + 8, flag);
+    else g.icon(ic, x, y + 6, w, 18, 16, C(sel ? T::accent : T::text, a));
+    g.text(t, x + 4, y + 27, w - 8, 18, T::fsSmall, 600, C(T::text, a), AL_C);
+    if (sel) g.circle(x + w - 9, y + 9, 3, C(T::accent, da));
+}
+// un rand de placi: latimea fiecareia dupa text; daca nu incap, toate primesc aceeasi latime
+struct TileItem { wstring t; wchar_t ic; int flag; bool sel; std::function<void()> fn; bool enabled = true; };
+// latimea comuna a unui grup: cea mai lata eticheta + spatiu, minim 96; daca nu incap, impart spatiul egal
+float tileGroupW(const std::vector<TileItem>& it, float maxW) {
+    float m = 96;
+    for (auto& i : it) m = std::max(m, g.textW(i.t, T::fsSmall, 600) + 24);
+    return std::min(m, (maxW - 6 * (it.size() - 1)) / it.size());
+}
+float tileGroup(float x, float y, float tw, const std::vector<TileItem>& it) {
+    for (auto& i : it) { tile(x, y, tw, i.t, i.ic, i.flag, i.sel, i.fn, i.enabled); x += tw + 6; }
+    return x - 6;
+}
+float tileRowW(const std::vector<TileItem>& it) {
+    float s = 0;
+    for (auto& i : it) s += tileW(i.t) + 6;
+    return s - 6;
+}
+float tileRow(float x, float y, float maxW, const std::vector<TileItem>& it) {
+    bool fit = tileRowW(it) <= maxW;
+    float ew = (maxW - 6 * (it.size() - 1)) / it.size();
+    for (auto& i : it) {
+        float w = fit ? tileW(i.t) : ew;
+        tile(x, y, w, i.t, i.ic, i.flag, i.sel, i.fn);
+        x += w + 6;
+    }
+    return x - 6;
+}
+// glisor cu procent (pista 4 px, maner rotund); se trage cu mouse-ul sau se misca cu rotita (±5)
+void slider(float x, float y, float w, float h, int& v, int lo, int hi) {
+    region(x - 10, y, w + 20, h, [] {});  // cursor mana; apasarea e tratata in WM_LBUTTONDOWN
+    sliders.push_back({D2D1::RectF(x, y, x + w, y + h), &v, lo, hi});
+    float cy = y + h / 2, tx = x + w * float(std::clamp(v, lo, hi) - lo) / (hi - lo);
+    bool active = (mx >= x - 10 && mx < x + w + 10 && my >= y && my < y + h) || (dragOn && drag.v == &v);
+    g.fill(x, cy - 2, w, 4, C(T::track), 2);
+    g.fill(x, cy - 2, tx - x, 4, C(T::accent), 2);
+    if (active) g.circle(tx, cy, 12, C(T::accent, 0.18f));
+    g.circle(tx, cy, 8, C(T::accent));
+    g.text(F(L"%d%%", v), x + w + 10, y, 48, h, T::fsBody, 600, C(T::text), AL_R);
+}
+void sliderSet(float px) {
+    float f = std::clamp((px - drag.r.left) / (drag.r.right - drag.r.left), 0.f, 1.f);
+    int nv = drag.lo + (int)std::lround(f * (drag.hi - drag.lo));
+    if (nv == *drag.v) return;
+    *drag.v = nv;
+    uint64_t now = GetTickCount64();
+    if (now - dragTick >= 33) { dragTick = now; widgetsUpdate(); }  // ~30 actualizari pe secunda
+    InvalidateRect(g_main, nullptr, FALSE);
 }
 void toggle(float x, float y, bool on, std::function<void()> fn, bool enabled = true) {
     bool hv = enabled && region(x, y, 46, 26, std::move(fn));
@@ -120,11 +224,12 @@ float kvCard(float x, float y, float w, const std::vector<std::pair<wstring, wst
     card(x, y, w, h);
     if (!visible(y, h)) return h;
     if (title) cardTitle(x, y, w, title);
-    float cw = (w - 2 * PAD) / cols;
+    float cw = (w - 2 * PAD) / cols, lw = 0;
+    for (auto& p : kv) lw = std::max(lw, g.textW(p.first, T::fsSmall, 400) + 12);
+    lw = std::min(lw, cw * 0.6f);
     for (size_t i = 0; i < kv.size(); i++) {
         int r = (int)i / cols, c = (int)i % cols;
         float xx = x + PAD + c * cw, yy = y + top + r * rh;
-        float lw = std::min(170.f, cw * 0.42f);
         g.text(kv[i].first, xx, yy, lw, rh, T::fsSmall, 400, C(T::muted));
         g.text(kv[i].second, xx + lw, yy, cw - lw - 12, rh, T::fsBody, 600, C(T::text));
     }
@@ -268,6 +373,225 @@ uint32_t batCol(const BatteryInfo& b) { return std::isnan(b.pct) || b.ac ? T::ok
 
 void openShell(const wchar_t* what) { ShellExecuteW(nullptr, L"open", what, nullptr, nullptr, SW_SHOWNORMAL); }
 
+// ------------------------------------------------------------------ verificari si sfaturi
+// Folosite de cardul "Stare și sfaturi" din Prezentare si de pagina "Ce poți optimiza".
+// Fiecare sfat are, cand se poate face ceva, un buton care chiar face acel lucru.
+bool diagOpen = false;
+bool gamesOpen = false;
+float avgLast(int id, int n) {
+    auto& r = g_sens.hist[id];
+    double s = 0; int k = 0;
+    for (int i = std::max(0, r.count - n); i < r.count; i++) { float v = r.at(i); if (!std::isnan(v)) { s += v; k++; } }
+    return k ? float(s / k) : NAN;
+}
+
+std::atomic<int> ramState{0};  // 0 nimic, 1 ruleaza, 2 gata
+RamCleanResult ramRes;
+uint64_t ramDoneTick = 0;
+void startFreeRam() {
+    if (ramState == 1) return;
+    // protejate: programul din prim-plan, cele care lucreaza (CPU >= 1% sau placa video) si cele mari (>= 1 GB privat)
+    std::vector<DWORD> prot;
+    DWORD fg = 0;
+    if (HWND w = GetForegroundWindow()) GetWindowThreadProcessId(w, &fg);
+    if (fg) prot.push_back(fg);
+    {
+        Sensors::Shared s(g_sens);
+        for (auto& p : g_sens.procs) if (p.cpu >= 1.f || p.mem >= (1ull << 30)) prot.push_back(p.pid);
+        for (auto& gp : g_sens.gpuProcs) if (gp.util > 0) prot.push_back(gp.pid);
+    }
+    ramState = 1;
+    auto* arg = new std::vector<DWORD>(std::move(prot));
+    HANDLE t = CreateThread(nullptr, 0, [](void* a) -> DWORD {
+        auto* v = (std::vector<DWORD>*)a;
+        ramRes = freeRam(*v);
+        delete v;
+        ramDoneTick = GetTickCount64();
+        ramState = 2;
+        return 0;
+    }, arg, 0, nullptr);
+    if (t) CloseHandle(t); else { delete arg; ramState = 0; }
+}
+
+enum { A_NONE, A_RAM, A_PROC_CPU, A_PROC_GPU, A_SENS, A_GPU, A_STOR, A_SYS };
+// extra: verificari pe care lista de probleme din senzori nu le are (sunt adaugate in cardul din Prezentare)
+struct Chk { int lvl; wchar_t ic; wstring title, detail, advice; int act = A_NONE; DWORD pid = 0; bool extra = false; wstring brief; };
+
+wstring actLabel(int a) {
+    switch (a) {
+    case A_RAM: return ramState == 1 ? tr(L"Se eliberează…") : tr(L"Eliberează RAM");
+    case A_PROC_CPU: case A_PROC_GPU: return tr(L"Vezi în Procese");
+    case A_SENS: return tr(L"Deschide Senzori");
+    case A_GPU: return tr(L"Deschide GPU");
+    case A_STOR: return tr(L"Deschide Stocare");
+    case A_SYS: return tr(L"Deschide Sistem");
+    }
+    return L"";
+}
+void runAct(int a, DWORD pid) {
+    switch (a) {
+    case A_RAM: startFreeRam(); return;
+    case A_PROC_CPU: tab = TB_PROC; procSort = 2; procDesc = true; if (pid) selPid = pid; break;
+    case A_PROC_GPU: tab = TB_PROC; procSort = 3; procDesc = true; break;
+    case A_SENS: tab = TB_SENS; break;
+    case A_GPU: tab = TB_GPU; gamesOpen = false; break;
+    case A_STOR: tab = TB_STOR; break;
+    case A_SYS: tab = TB_SYS; break;
+    default: return;
+    }
+    diagOpen = false;
+    scrollY[tab] = 0;
+}
+// varianta scurta, pentru cardul din Prezentare: doar numele tabului spre care duce
+wstring actShort(int a) {
+    switch (a) {
+    case A_PROC_CPU: case A_PROC_GPU: return wstring(tr(TABS[TB_PROC])) + L" ›";
+    case A_SENS: return wstring(tr(TABS[TB_SENS])) + L" ›";
+    case A_GPU: return wstring(tr(TABS[TB_GPU])) + L" ›";
+    case A_STOR: return wstring(tr(TABS[TB_STOR])) + L" ›";
+    case A_SYS: return wstring(tr(TABS[TB_SYS])) + L" ›";
+    }
+    return actLabel(a);
+}
+void actButton(float x, float y, float w, float h, int a, DWORD pid, bool shortLbl = false) {
+    button(x, y, w, h, shortLbl ? actShort(a) : actLabel(a), [a, pid] { runAct(a, pid); }, BT_OUTLINE, !(a == A_RAM && ramState == 1));
+}
+
+std::vector<Chk> buildChecks() {
+    auto& L = g_sens.live; auto& gp = L.gpu;
+    std::vector<Chk> ck;
+    auto procs = g_sens.procs;
+    const ProcRow* topCpu = nullptr; const ProcRow* topMem = nullptr;
+    for (auto& p : procs) {
+        if (p.pid == 0 || p.name == L"Idle" || p.name == L"System Idle Process") continue;
+        if (!topCpu || p.cpu > topCpu->cpu) topCpu = &p;
+        if (!topMem || p.mem > topMem->mem) topMem = &p;
+    }
+    // procesor
+    float ca = avgLast(H_CPU, 30);
+    int lv = ca >= 85 ? 2 : ca >= 60 ? 1 : 0;
+    ck.push_back({lv, T::I::chip, tr(L"Procesor"),
+                  F(tr(L"Încărcare medie %.0f%% în ultimul minut"), ca) + (topCpu && topCpu->cpu >= 5 ? F(tr(L"  ·  cel mai mult: %s (%.0f%%)"), topCpu->name.c_str(), topCpu->cpu) : wstring()),
+                  lv ? (topCpu ? F(tr(L"Închide %s dacă nu ai nevoie de el acum sau așteaptă să termine."), topCpu->name.c_str()) : wstring())
+                     : wstring(tr(L"Procesorul are destulă rezervă."))});
+    ck.back().act = lv ? A_PROC_CPU : A_NONE; ck.back().pid = topCpu ? topCpu->pid : 0; ck.back().extra = true;
+    ck.back().brief = F(tr(L"Procesor ocupat %.0f%%"), ca);
+    // memorie
+    float mp = L.memPct();
+    lv = mp >= 95 ? 2 : mp >= 85 ? 1 : 0;  // aceleasi praguri ca lista de probleme
+    ck.push_back({lv, T::I::ram, tr(L"Memorie (RAM)"),
+                  F(tr(L"Folosită %.0f%% (%s din %s)"), mp, fmtBytes(double(L.memTotal - L.memAvail)).c_str(), fmtBytes((double)L.memTotal).c_str()) +
+                      (topMem ? F(tr(L"  ·  cel mai mult: %s (%s)"), topMem->name.c_str(), fmtBytes((double)topMem->mem).c_str()) : wstring()),
+                  lv ? wstring(tr(L"Închide programe sau file din browser pe care nu le folosești.")) +
+                           (L.memTotal < 8ull * 1073741824ull ? tr(L" Cu mai puțin de 8 GB, mai multă RAM ajută mult.") : L"")
+                     : wstring(tr(L"Memoria nu e o problemă acum."))});
+    ck.back().act = lv ? A_RAM : A_NONE;
+    // activitatea discului
+    int nSsd = 0;
+    for (auto& d : g_sens.disks) if (d.ssd || d.nvme) nSsd++;
+    float da = avgLast(H_DACT, 30);
+    lv = da >= 90 ? 2 : da >= 60 ? 1 : 0;
+    ck.push_back({lv, T::I::disk, tr(L"Activitatea discului"),
+                  F(tr(L"Activ %.0f%% din timp  ·  citire %s, scriere %s"), da, fmtRate(L.diskR).c_str(), fmtRate(L.diskW).c_str()),
+                  lv ? wstring(tr(L"Ceva citește sau scrie mult (actualizări, antivirus, sincronizare în cloud). De obicei trece singur.")) +
+                           (g_sens.disksReady && !nSsd ? tr(L" Un SSD ar face PC-ul mult mai rapid.") : L"")
+                     : wstring(tr(L"Discul nu e ocupat."))});
+    ck.back().act = lv ? A_STOR : A_NONE; ck.back().extra = true;
+    ck.back().brief = F(tr(L"Disc ocupat %.0f%% din timp"), da);
+    // spatiu pe discul de sistem
+    wchar_t wd[MAX_PATH] = {}; GetWindowsDirectoryW(wd, MAX_PATH);
+    wstring sysRoot = wstring(wd).substr(0, 3);
+    for (auto& p : g_sens.parts) {
+        if (_wcsicmp(p.root.c_str(), sysRoot.c_str()) || !p.total) continue;
+        float pct = 100.f * (p.total - p.free) / p.total;
+        lv = pct >= 95 ? 2 : pct >= 90 ? 1 : 0;
+        ck.push_back({lv, T::I::disk, tr(L"Spațiu pe discul Windows"), F(tr(L"%s plin %.0f%%, liber %s"), p.root.substr(0, 2).c_str(), pct, fmtBytes((double)p.free).c_str()),
+                      lv ? wstring(tr(L"Windows încetinește când discul e aproape plin. Șterge fișiere mari sau curăță cu NimbusCHK."))
+                         : wstring(tr(L"Spațiu liber suficient."))});
+        ck.back().act = lv ? A_STOR : A_NONE;
+    }
+    // temperaturi si limitarea frecventei
+    float ct = L.tempSrc >= 2 ? L.cpuTemp : NAN;
+    bool thr = gp.ok && (gp.throttle & (0x40 | 0x08));
+    lv = (!std::isnan(gp.temp) && gp.temp >= 87) || (!std::isnan(ct) && ct >= 90) ? 2
+       : (!std::isnan(gp.temp) && gp.temp >= 80) || (!std::isnan(ct) && ct >= 80) || thr ? 1 : 0;
+    wstring td = L"CPU " + (std::isnan(ct) ? wstring(L"—") : F(L"%.0f °C", ct)) + L"  ·  GPU " + fmtVal(gp.temp, VF_DEG);
+    if (thr) td += tr(L"  ·  placa video își reduce frecvența");
+    ck.push_back({lv, T::I::thermo, tr(L"Temperaturi"), td,
+                  lv ? wstring(tr(L"Când se încinge, PC-ul își reduce viteza. Curăță praful, verifică ventilatoarele, nu bloca aerisirile."))
+                     : wstring(tr(L"Temperaturile sunt în regulă."))});
+    ck.back().act = lv ? A_SENS : A_NONE;
+    // placa video
+    if (gp.ok) {
+        float ga = avgLast(H_GPU, 30);
+        lv = ga >= 95 ? 1 : 0;
+        ck.push_back({lv, T::I::gpu, tr(L"Placa video"), F(tr(L"Încărcare medie %.0f%% în ultimul minut"), ga),
+                      lv ? wstring(tr(L"E la maxim: normal într-un joc. Altfel, vezi ce o folosește (browser cu video, minare)."))
+                         : wstring(tr(L"Placa video are rezervă."))});
+        ck.back().act = lv ? A_PROC_GPU : A_NONE; ck.back().extra = true;
+        ck.back().brief = F(tr(L"Placa video la maxim (%.0f%%)"), ga);
+    }
+    // sanatatea discurilor
+    if (g_sens.disksReady) {
+        wstring bad, worn;
+        for (auto& d : g_sens.disks) {
+            if (d.critWarn > 0) bad += (bad.empty() ? L"" : L", ") + d.model;
+            else if (d.wear >= 90) worn += (worn.empty() ? L"" : L", ") + d.model;
+        }
+        lv = !bad.empty() ? 2 : !worn.empty() ? 1 : 0;
+        ck.push_back({lv, T::I::shield, tr(L"Sănătatea discurilor"),
+                      !bad.empty() ? F(tr(L"Problemă critică: %s"), bad.c_str()) : !worn.empty() ? F(tr(L"Aproape uzat: %s"), worn.c_str()) : wstring(tr(L"Niciun disc nu raportează probleme")),
+                      lv ? wstring(tr(L"Fă acum o copie de siguranță a datelor importante. Un disc care cedează face PC-ul lent și instabil."))
+                         : wstring(tr(L"Discurile sunt sănătoase."))});
+        ck.back().act = lv ? A_STOR : A_NONE;
+    }
+    // repornire
+    lv = L.uptimeSec >= 7 * 86400ull ? 1 : 0;
+    ck.push_back({lv, T::I::power, tr(L"Ultima repornire"), F(tr(L"Pornit de %s"), fmtDur(L.uptimeSec).c_str()),
+                  lv ? wstring(tr(L"Repornește PC-ul: eliberează memoria și termină actualizările în așteptare."))
+                     : wstring(tr(L"Repornit de curând."))});
+    ck.back().extra = true; ck.back().brief = F(tr(L"Repornește PC-ul (pornit de %s)"), fmtDur(L.uptimeSec).c_str());
+    // stabilitate: opriri neasteptate, ecrane albastre, driverul video cazut (ultimele 7 zile, din jurnalul Windows)
+    if (g_sens.eventsReady) {
+        FILETIME now; GetSystemTimeAsFileTime(&now);
+        uint64_t lim = (((uint64_t)now.dwHighDateTime << 32) | now.dwLowDateTime) - 7ull * 86400 * 10000000;
+        int nCrash = 0, nBsod = 0, nGpu = 0, nHw = 0;
+        wstring lastCode;
+        for (auto& e : g_sens.events) {
+            if (e.time < lim) continue;
+            if (e.kind == EV_CRASH) nCrash++;
+            if (e.kind == EV_BSOD) { if (!nBsod) lastCode = e.detail; nBsod++; }
+            if (e.kind == EV_GPU) nGpu++;
+            if (e.kind == EV_HW) nHw++;
+        }
+        lv = nBsod || nHw || nCrash >= 2 ? 2 : nCrash || nGpu ? 1 : 0;
+        wstring d;
+        auto add = [&](int n, const wchar_t* t) { if (n) d += (d.empty() ? L"" : L"  ·  ") + F(t, n); };
+        add(nBsod, tr(L"ecrane albastre: %d")); add(nCrash, tr(L"opriri neașteptate: %d"));
+        add(nGpu, tr(L"driverul video a căzut: %d")); add(nHw, tr(L"erori hardware: %d"));
+        if (d.empty()) d = tr(L"Nicio oprire neașteptată în ultimele 7 zile");
+        wstring adv = nBsod && lastCode.find(L"0x116") == 0 ? wstring(tr(L"Ecranul albastru vine de la placa video: actualizează driverul plăcii video și verifică temperatura ei."))
+                    : nBsod || nHw ? wstring(tr(L"Actualizează driverele (mai ales chipset și placa video) și BIOS-ul. Dacă se repetă, testează memoria RAM cu „Diagnosticare memorie Windows”."))
+                    : nCrash ? wstring(tr(L"Dacă nu s-a luat curentul și nu ai ținut apăsat butonul de pornire, PC-ul s-a blocat: verifică temperaturile și sursa de alimentare."))
+                    : nGpu ? wstring(tr(L"Actualizează driverul plăcii video; dacă se repetă în jocuri, verifică temperatura și consumul plăcii."))
+                           : wstring(tr(L"Windows a pornit și s-a oprit normal. Detalii în tabul Sistem."));
+        ck.push_back({lv, T::I::shield, tr(L"Stabilitate"), d, adv});
+        ck.back().act = lv ? A_SYS : A_NONE; ck.back().extra = true; ck.back().brief = tr(L"Opriri neașteptate în ultimele 7 zile");
+    }
+    // bateria
+    if (L.bat.present) {
+        float hl = L.bat.health();
+        lv = !L.bat.ac || (!std::isnan(hl) && hl < 70) ? 1 : 0;
+        ck.push_back({lv, T::I::battery, tr(L"Baterie"),
+                      batStatus(L.bat) + (std::isnan(hl) ? wstring() : F(tr(L"  ·  sănătate %.0f%%"), hl)),
+                      !L.bat.ac ? wstring(tr(L"Pe baterie, Windows și laptopul reduc performanța ca să economisească energie. Conectează încărcătorul."))
+                      : lv ? wstring(tr(L"Bateria e uzată: ține mai puțin, dar nu încetinește PC-ul cât e la priză."))
+                           : wstring(tr(L"Laptopul e la priză."))});
+    }
+    std::stable_sort(ck.begin(), ck.end(), [](const Chk& a, const Chk& b) { return a.lvl > b.lvl; });
+    return ck;
+}
+
 // ------------------------------------------------------------------ taburi
 // Fiecare tab primeste inaltimea disponibila (h) si isi imparte spatiul: elementele elastice
 // (graficele) iau ce ramane, listele lungi se deruleaza in interiorul cardului lor.
@@ -278,11 +602,12 @@ float drawOverview(float x, float y, float w, float h) {
     float hc = std::max(110.f, h - h1 - h2 - h4 - 3 * GAP);
     float c4 = (w - 3 * GAP) / 4;
     float r = std::min(58.f, std::min(c4, h1 - 46) / 2 - 10);
+    bool cpuOk = g_sens.hist[H_CPU].count > 0;  // prima citire a venit (inainte: "—", nu 0%)
     struct G { const wchar_t* t; float v; uint32_t c; wstring sub; } gs[4] = {
-        {L"CPU", L.cpu, loadCol(L.cpu, T::cCpu), F(L"%.2f GHz", L.freq / 1000)},
-        {L"RAM", L.memPct(), loadCol(L.memPct(), T::cRam), gbPair(double(L.memTotal - L.memAvail), (double)L.memTotal)},
-        {L"GPU", gp.util, loadCol(gp.util, T::cGpu), gp.ok ? gp.name.substr(gp.name.find(L"RTX") != wstring::npos ? gp.name.find(L"RTX") : 0) : wstring(tr(L"nedetectat"))},
-        {tr(L"Disc"), L.diskAct, loadCol(L.diskAct, T::cDisk), fmtRate(L.diskR + L.diskW)}};
+        {L"CPU", cpuOk ? L.cpu : NAN, loadCol(L.cpu, T::cCpu), Fv(L"%.2f GHz", L.freq / 1000)},
+        {L"RAM", L.memTotal ? L.memPct() : NAN, loadCol(L.memPct(), T::cRam), L.memTotal ? gbPair(double(L.memTotal - L.memAvail), (double)L.memTotal) : wstring(L"—")},
+        {L"GPU", gp.util, loadCol(gp.util, T::cGpu), gp.ok ? gp.name.substr(gp.name.find(L"RTX") != wstring::npos ? gp.name.find(L"RTX") : 0) : wstring(cpuOk ? tr(L"nedetectat") : L"—")},
+        {tr(L"Disc"), cpuOk ? L.diskAct : NAN, loadCol(L.diskAct, T::cDisk), cpuOk ? fmtRate(L.diskR + L.diskW) : wstring(L"—")}};
     for (int i = 0; i < 4; i++) {
         float cx = x + i * (c4 + GAP);
         card(cx, y, c4, h1);
@@ -347,26 +672,56 @@ float drawOverview(float x, float y, float w, float h) {
 
     float ax = x + c3 + GAP;
     card(ax, y, c3, h4);
-    cardTitle(ax, y, c3, tr(L"Alerte & stare"));
-    std::vector<wstring> crit, warn;
-    g_sens.issues(crit, warn);
+    cardTitle(ax, y, c3, tr(L"Stare și sfaturi"));
+    {   // lista completa, in dreapta titlului
+        wstring t = tr(L"Detalii") + wstring(L" ›");
+        float lw = g.textW(t, T::fsSmall, 600) + 24;
+        if (g.textW(tr(L"Stare și sfaturi"), T::fsTitle, 700) + lw + 8 > c3 - 2 * PAD) { t = L"›"; lw = 30; }  // card ingust: doar sageata
+        button(ax + c3 - PAD + 6 - lw, y + 10, lw, 28, t, [] { diagOpen = true; }, BT_GHOST);
+    }
+    struct Tip { int lvl; wstring msg; int act; DWORD pid; };
+    std::vector<Tip> tips;
+    {
+        std::vector<Sensors::Issue> iss;
+        g_sens.issueList(iss);
+        static const int kAct[] = {A_SENS, A_NONE, A_GPU, A_RAM, A_STOR, A_STOR};  // dupa Sensors::IssueKind
+        for (auto& i : iss) tips.push_back({i.lvl, i.msg, kAct[i.kind], 0});
+        for (auto& c : buildChecks()) if (c.extra && c.lvl) tips.push_back({c.lvl, c.brief, c.act, c.pid});
+        std::stable_sort(tips.begin(), tips.end(), [](const Tip& a, const Tip& b) { return a.lvl > b.lvl; });
+    }
+    int nBad = 0, nWarn = 0;
+    for (auto& r : tips) (r.lvl == 2 ? nBad : nWarn)++;
+    wstring hs = nBad ? F(tr(L"%zu problemă(e) critice"), (size_t)nBad) : nWarn ? F(tr(L"%zu avertisment(e)"), (size_t)nWarn) : tr(L"Totul în parametri");
+    uint32_t stc = nBad ? T::bad : nWarn ? T::warn : T::ok;
     yy = y + 46;
-    auto alert = [&](const wstring& m, uint32_t c, wchar_t ic) {
-        if (yy > y + h4 - 70) return;  // restul alertelor apar in antet (numarul lor)
-        g.icon(ic, ax + PAD, yy, 18, 22, 14, C(c));
-        g.text(m, ax + PAD + 26, yy, c3 - 2 * PAD - 26, 22, T::fsSmall, 600, C(c));
-        yy += 26;
-    };
-    for (auto& m : crit) alert(m, T::bad, T::I::warning);
-    for (auto& m : warn) alert(m, T::warn, T::I::warning);
-    if (crit.empty() && warn.empty()) alert(tr(L"Nicio problemă detectată"), T::ok, T::I::checkCircle);
-    yy += 6;
-    g.icon(T::I::clock, ax + PAD, yy, 18, 20, 13, C(T::muted));
-    g.text(tr(L"Pornit de ") + fmtDur(L.uptimeSec), ax + PAD + 26, yy, c3 - 2 * PAD, 20, T::fsSmall, 400, C(T::muted)); yy += 24;
-    g.icon(T::I::pulse, ax + PAD, yy, 18, 20, 13, C(T::muted));
-    g.text(tr(L"Monitorizare de ") + fmtDur((GetTickCount64() - g_sens.startedTick) / 1000), ax + PAD + 26, yy, c3 - 2 * PAD, 20, T::fsSmall, 400, C(T::muted)); yy += 26;
-    if (L.tempSrc < 2 && yy + 36 < y + h4)
-        g.text(tr(L"Pentru temperatura reală a CPU vezi tabul Senzori."), ax + PAD, yy, c3 - 2 * PAD, y + h4 - yy - 8, T::fsSmall, 400, C(T::muted), TX_TOP | TX_WRAP);
+    g.icon(nBad || nWarn ? T::I::warning : T::I::checkCircle, ax + PAD, yy, 18, 24, 15, C(stc));
+    g.text(hs, ax + PAD + 26, yy, c3 - 2 * PAD - 26, 24, T::fsBody, 700, C(stc));
+    yy += 32;
+    if (L.tempSrc < 2) tips.push_back({0, tr(L"Temperatura reală a CPU"), A_SENS, 0});
+    const float rh = 38, bottom = y + h4 - 10;
+    for (size_t i = 0; i < tips.size(); i++) {
+        auto& r = tips[i];
+        if (yy + rh > bottom || (i + 1 < tips.size() && yy + 2 * rh > bottom)) {  // nu mai incap: trimite la lista completa
+            g.text(F(tr(L"încă %zu în Detalii"), tips.size() - i), ax + PAD, yy, c3 - 2 * PAD, rh, T::fsSmall, 400, C(T::muted));
+            yy += rh;
+            break;
+        }
+        uint32_t c = r.lvl == 2 ? T::bad : r.lvl == 1 ? T::warn : T::muted;
+        float bw = r.act ? std::min(c3 * 0.42f, g.textW(actShort(r.act), T::fsSmall, 600) + 26) : 0;
+        g.icon(r.lvl ? T::I::warning : T::I::info, ax + PAD, yy, 18, rh, 13, C(c));
+        g.text(r.msg, ax + PAD + 26, yy, c3 - 2 * PAD - 26 - (bw ? bw + 8 : 0), rh, T::fsSmall, 600, C(r.lvl ? c : T::text), TX_WRAP);
+        if (r.act) actButton(ax + c3 - PAD - bw, yy + 5, bw, rh - 10, r.act, r.pid, true);
+        yy += rh;
+    }
+    yy += 4;
+    if (yy + 20 <= bottom) {
+        g.icon(T::I::clock, ax + PAD, yy, 18, 20, 13, C(T::muted));
+        g.text(tr(L"Pornit de ") + fmtDur(L.uptimeSec), ax + PAD + 26, yy, c3 - 2 * PAD, 20, T::fsSmall, 400, C(T::muted)); yy += 24;
+    }
+    if (yy + 20 <= bottom) {
+        g.icon(T::I::pulse, ax + PAD, yy, 18, 20, 13, C(T::muted));
+        g.text(tr(L"Monitorizare de ") + fmtDur((GetTickCount64() - g_sens.startedTick) / 1000), ax + PAD + 26, yy, c3 - 2 * PAD, 20, T::fsSmall, 400, C(T::muted));
+    }
 
     float px = ax + c3 + GAP;
     card(px, y, c3, h4);
@@ -387,33 +742,6 @@ float drawOverview(float x, float y, float w, float h) {
 }
 
 // ------------------------------------------------------------------ "Ce ocupa memoria" + "Elibereaza RAM"
-std::atomic<int> ramState{0};  // 0 nimic, 1 ruleaza, 2 gata
-RamCleanResult ramRes;
-uint64_t ramDoneTick = 0;
-void startFreeRam() {
-    if (ramState == 1) return;
-    // protejate: programul din prim-plan, cele care lucreaza (CPU >= 1% sau placa video) si cele mari (>= 1 GB privat)
-    std::vector<DWORD> prot;
-    DWORD fg = 0;
-    if (HWND w = GetForegroundWindow()) GetWindowThreadProcessId(w, &fg);
-    if (fg) prot.push_back(fg);
-    {
-        Sensors::Shared s(g_sens);
-        for (auto& p : g_sens.procs) if (p.cpu >= 1.f || p.mem >= (1ull << 30)) prot.push_back(p.pid);
-        for (auto& gp : g_sens.gpuProcs) if (gp.util > 0) prot.push_back(gp.pid);
-    }
-    ramState = 1;
-    auto* arg = new std::vector<DWORD>(std::move(prot));
-    HANDLE t = CreateThread(nullptr, 0, [](void* a) -> DWORD {
-        auto* v = (std::vector<DWORD>*)a;
-        ramRes = freeRam(*v);
-        delete v;
-        ramDoneTick = GetTickCount64();
-        ramState = 2;
-        return 0;
-    }, arg, 0, nullptr);
-    if (t) CloseHandle(t); else { delete arg; ramState = 0; }
-}
 
 void drawRamTop(float x, float y, float w, float h) {
     card(x, y, w, h);
@@ -463,9 +791,9 @@ float drawCpu(float x, float y, float w, float h) {
     g.text(S.cpu.empty() ? tr(L"Procesor") : S.cpu, tx, y + 18, tw, 28, T::fsTitle + 3, 700, C(T::text));
     struct KV { const wchar_t* k; wstring v; uint32_t c; } kv[] = {
         {tr(L"Nuclee / fire"), F(L"%d / %d", S.cores, S.threads), T::text},
-        {tr(L"Frecvență"), F(L"%.0f MHz", L.freq), T::text},
-        {tr(L"Frecvență de bază"), F(L"%.0f MHz", L.baseFreq), T::text},
-        {tr(L"Frecvență max (sesiune)"), F(L"%.0f MHz", g_sens.stat[H_FREQ].n ? g_sens.stat[H_FREQ].mx : NAN), T::text},
+        {tr(L"Frecvență"), Fv(L"%.0f MHz", L.freq), T::text},
+        {tr(L"Frecvență de bază"), Fv(L"%.0f MHz", L.baseFreq), T::text},
+        {tr(L"Frecvență max"), Fv(L"%.0f MHz", g_sens.stat[H_FREQ].n ? g_sens.stat[H_FREQ].mx : NAN), T::text},
         {tr(L"Temperatură"), L.tempSrc ? F(L"%.0f °C", L.cpuTemp) : wstring(L"—"), T::text},
         {tr(L"Încărcare"), F(L"%.1f%%", L.cpu), T::ok}};
     float kw = tw / 6;
@@ -500,7 +828,7 @@ float drawCpu(float x, float y, float w, float h) {
 
     float c3 = (w - 2 * GAP) / 3;
     metricCard(x, y, c3, mh, L"CPU", F(L"%.0f%%", L.cpu), T::cCpu, L"", H_CPU, T::cCpu, 100);
-    metricCard(x + c3 + GAP, y, c3, mh, tr(L"Frecvență"), F(L"%.0f MHz", L.freq), T::text, L"", H_FREQ, T::accent, 0, true);
+    metricCard(x + c3 + GAP, y, c3, mh, tr(L"Frecvență"), Fv(L"%.0f MHz", L.freq), T::text, L"", H_FREQ, T::accent, 0, true);
     metricCard(x + 2 * (c3 + GAP), y, c3, mh, L"RAM", F(L"%.0f%%", L.memPct()), T::cRam, L"", H_RAM, T::cRam, 100);
     y += mh + GAP;
     drawRamTop(x, y, w, rmh);
@@ -530,7 +858,7 @@ wstring statLine(int id, ValFmt vf) {
         if (std::isnan(v)) continue;
         mn = std::min(mn, v); mx = std::max(mx, v); s += v; k++;
     }
-    return k ? F(tr(L"min %s   ·   medie %s   ·   max %s"), fmtVal(mn, vf).c_str(), fmtVal(float(s / k), vf).c_str(), fmtVal(mx, vf).c_str()) : wstring(L"—");
+    return k ? F(tr(L"min %s · medie %s · max %s"), fmtVal(mn, vf).c_str(), fmtVal(float(s / k), vf).c_str(), fmtVal(mx, vf).c_str()) : wstring(L"—");
 }
 
 // card cu o valoare: titlu, valoarea mare, o bara (frac NaN = fara bara) si pana la doua randuri de detalii
@@ -599,18 +927,20 @@ float drawGpu(float x, float y, float w, float h) {
     g.text(gp.name, tx, y + 16, tw, 28, T::fsTitle + 3, 700, C(T::text));
     std::pair<const wchar_t*, wstring> kv[] = {
         {L"Driver", gp.driver.empty() ? L"—" : gp.driver},
-        {L"VRAM", F(L"%.0f / %.0f MB (%.0f%%)", gp.memUsedMB, gp.memTotalMB, 100 * gp.memUsedMB / gp.memTotalMB)},
+        {L"VRAM", F(L"%.1f / %.1f GB", gp.memUsedMB / 1024, gp.memTotalMB / 1024)},
         {tr(L"Limită consum"), fmtVal(gp.powerLimitW, VF_W)},
         {L"PCIe", gp.pcieGen ? F(L"Gen %d x%d", gp.pcieGen, gp.pcieWidth) : wstring(L"—")},
-        {tr(L"Frecvență nucleu"), F(L"%.0f MHz", gp.clockGr) + (std::isnan(gp.clockGrMax) ? L"" : F(L" (max %.0f)", gp.clockGrMax))},
+        {tr(L"Frecvență nucleu"), Fv(L"%.0f MHz", gp.clockGr)},
         {tr(L"Ventilator"), fanText(gp) + (std::isnan(gp.fan) || std::isnan(gp.fanRpm) ? L"" : F(L" (%.0f%%)", gp.fan))},
         {tr(L"Stare energie"), gp.pstate >= 0 ? F(L"P%d", gp.pstate) : wstring(L"—")},
         {tr(L"Limitare frecvență"), thr}};
-    float cw = tw / 2;
+    float cw = tw / 2, kw = 0;
+    for (auto& k : kv) kw = std::max(kw, g.textW(k.first, T::fsSmall, 400) + 12);
+    kw = std::min(kw, cw * 0.5f);
     for (int i = 0; i < 8; i++) {
         float kx = tx + (i % 2) * cw, ky = y + 52 + (i / 2) * 27;
-        g.text(kv[i].first, kx, ky, 140, 24, T::fsSmall, 400, C(T::muted));
-        g.text(kv[i].second, kx + 140, ky, cw - 150, 24, T::fsBody, 600, C(T::text));
+        g.text(kv[i].first, kx, ky, kw - 6, 24, T::fsSmall, 400, C(T::muted));
+        g.text(kv[i].second, kx + kw, ky, cw - kw - 10, 24, T::fsBody, 600, C(T::text));
     }
     if (!gp.detailed) g.text(tr(L"Se încarcă detaliile NVIDIA (driver, PCIe, limitări)…"), tx, y + hh - 26, tw, 18, T::fsTiny, 400, C(T::muted));
     y += hh + GAP;
@@ -623,9 +953,9 @@ float drawGpu(float x, float y, float w, float h) {
         card(x, y, c3, r1);
         g.text(tr(L"Viteza plăcii video"), x + PAD, y + PAD - 2, c3 - 2 * PAD, 20, T::fsBody, 700, C(T::text));
         bool hasClk = !std::isnan(gp.clockGr) && gp.clockGrMax > 0;
-        g.text(std::isnan(gp.clockGr) ? wstring(L"—") : F(L"%.0f MHz", gp.clockGr), x + PAD, y + PAD + 22, c3 * 0.6f, 40, T::fsBig, 700, C(T::cGpu), 0, FT_DISPLAY);
+        g.text(std::isnan(gp.clockGr) ? wstring(L"—") : Fv(L"%.0f MHz", gp.clockGr), x + PAD, y + PAD + 22, c3 * 0.6f, 40, T::fsBig, 700, C(T::cGpu), 0, FT_DISPLAY);
         if (hasClk) {
-            g.text(F(tr(L"din %.0f MHz"), gp.clockGrMax), x + c3 * 0.4f, y + PAD + 22, c3 * 0.6f - PAD, 40, T::fsSmall, 400, C(T::muted), AL_R);
+            g.text(Fv(tr(L"din %.0f MHz"), gp.clockGrMax), x + c3 * 0.4f, y + PAD + 22, c3 * 0.6f - PAD, 40, T::fsSmall, 400, C(T::muted), AL_R);
             g.bar(x + PAD, y + PAD + 72, c3 - 2 * PAD, 8, std::min(1.f, gp.clockGr / gp.clockGrMax), C(T::cGpu), C(T::track));
         }
         Why why = gpuSpeedWhy(gp);
@@ -737,9 +1067,13 @@ float drawStorage(float x, float y, float w, float h) {
                x + PAD + tw0 + 18, y + PAD - 2, w - 2 * PAD - tw0 - 18 - 186, 22, T::fsSmall, 400, C(T::warn));
     }
     float iw = w - 2 * PAD - 48;
-    float cx[] = {0, 0.30f, 0.40f, 0.505f, 0.615f, 0.735f, 0.845f};
+    float cx[] = {0, 0.27f, 0.37f, 0.48f, 0.58f, 0.69f, 0.80f, 1.f};
     const wchar_t* hd0[] = {tr(L"Model"), tr(L"Capacitate"), tr(L"Temperatură"), tr(L"Viață rămasă"), tr(L"Ore funcționare"), tr(L"Scris total"), tr(L"Stare")};
-    for (int i = 0; i < 7; i++) g.text(hd0[i], x + PAD + 48 + cx[i] * iw, y + 46, iw * 0.16f, 22, T::fsSmall, 700, C(T::muted));
+    for (int i = 0; i < 7; i++) {
+        float cwi = (cx[i + 1] - cx[i]) * iw - 8;
+        float fs = g.textW(hd0[i], T::fsSmall, 700) > cwi ? T::fsTiny : T::fsSmall;  // antetul lung (RU) intra pe doua randuri, mai mic
+        g.text(hd0[i], x + PAD + 48 + cx[i] * iw, y + 40, cwi, 32, fs, 700, C(T::muted), TX_WRAP);
+    }
     ly = y + 72; lh = hd - 72 - 6;
     yy = listBegin(LS_DISKS, x, ly, w, lh); y0 = yy;
     for (auto& d : disks) {
@@ -751,14 +1085,14 @@ float drawStorage(float x, float y, float w, float h) {
             wstring v[] = {fmtBytes((double)d.size), fmtVal(d.temp, VF_DEG), std::isnan(life) ? wstring(L"—") : F(L"%.0f%%", life),
                            d.hours >= 0 ? F(L"%lld h", d.hours) : wstring(L"—"), d.writtenTB >= 0 ? F(L"%.1f TB", d.writtenTB) : wstring(L"—")};
             uint32_t vc[] = {T::text, levelRgb(d.temp, 60, 70, T::text), std::isnan(life) ? T::muted : levelRgb(100 - life, 80, 95, T::ok), T::text, T::text};
-            for (int i = 0; i < 5; i++) g.text(v[i], x + PAD + 48 + cx[i + 1] * iw, yy, iw * 0.1f, drh, T::fsBody, 600, C(vc[i]));
+            for (int i = 0; i < 5; i++) g.text(v[i], x + PAD + 48 + cx[i + 1] * iw, yy, (cx[i + 2] - cx[i + 1]) * iw - 8, drh, T::fsBody, 600, C(vc[i]));
             bool bad = d.critWarn > 0 || d.mediaErrors > 0 || d.wear >= 95;
             bool warn = !bad && (d.wear >= 80 || (!std::isnan(d.temp) && d.temp >= 70));
             const wchar_t* st = bad ? tr(L"Atenție") : warn ? tr(L"Uzat / cald") : d.healthRead ? tr(L"Sănătos") : !std::isnan(d.temp) ? tr(L"OK (doar temp.)") : tr(L"Fără date");
             uint32_t sc = bad ? T::bad : warn ? T::warn : d.healthRead ? T::ok : T::muted;
             float sx = x + PAD + 48 + cx[6] * iw;
             g.icon(bad || warn ? T::I::warning : d.healthRead ? T::I::checkCircle : T::I::info, sx, yy, 18, drh, 14, C(sc));
-            g.text(st, sx + 24, yy, iw * 0.15f - 24, drh, T::fsBody, 600, C(sc));
+            g.text(st, sx + 24, yy, (1 - cx[6]) * iw - 24, drh, T::fsBody, 600, C(sc));
         }
         yy += drh;
     }
@@ -794,8 +1128,8 @@ float drawSensors(float x, float y, float w, float h) {
             rows.push_back({gp.name, tr(L"Temperaturi"), L"GPU Core", fmtVal(gp.temp, VF_DEG), L"", L""});
             rows.push_back({gp.name, tr(L"Ventilatoare"), L"GPU Fan", fanText(gp), L"", L""});
             rows.push_back({gp.name, tr(L"Putere"), L"GPU Power", powerText(gp), L"", L""});
-            rows.push_back({gp.name, tr(L"Frecvențe"), L"GPU Memory", F(L"%.0f MHz", gp.clockMem), L"", L""});
-            rows.push_back({gp.name, tr(L"Frecvențe"), L"GPU Core", F(L"%.0f MHz", gp.clockGr), L"", L""});
+            rows.push_back({gp.name, tr(L"Frecvențe"), L"GPU Memory", Fv(L"%.0f MHz", gp.clockMem), L"", L""});
+            rows.push_back({gp.name, tr(L"Frecvențe"), L"GPU Core", Fv(L"%.0f MHz", gp.clockGr), L"", L""});
         }
         for (auto& d : g_sens.disks)
             if (!std::isnan(d.temp)) rows.push_back({d.model, tr(L"Temperaturi"), tr(L"Disc"), fmtVal(d.temp, VF_DEG), L"", L""});
@@ -803,19 +1137,25 @@ float drawSensors(float x, float y, float w, float h) {
     float rh = 30, want = 46 + std::max<size_t>(1, rows.size()) * rh + 10;
     float th = std::min(want, std::max(160.f, yEnd - y));  // tabelul nu creste peste fereastra
     card(x, y, w, th);
+    bool mm = false;  // minim/maxim exista doar cu LibreHardwareMonitor; altfel coloanele goale nu se arata
+    for (auto& r : rows) mm |= !r.mn.empty() || !r.mx.empty();
+    const int nc = mm ? 6 : 4;
     float cx[] = {0, 0.28f, 0.42f, 0.66f, 0.78f, 0.89f};
+    float colw[] = {0.27f, 0.13f, 0.23f, 0.11f, 0.10f, 0.11f};
+    if (!mm) {
+        const float c4[] = {0, 0.36f, 0.54f, 0.80f}, w4[] = {0.35f, 0.17f, 0.25f, 0.20f};
+        for (int i = 0; i < 4; i++) { cx[i] = c4[i]; colw[i] = w4[i]; }
+    }
     const wchar_t* hd[] = {tr(L"Componentă"), tr(L"Grup"), tr(L"Senzor"), tr(L"Valoare"), tr(L"Minim"), tr(L"Maxim")};
     float iw = w - 2 * PAD - 8;
-    float colw[] = {0.27f, 0.13f, 0.23f, 0.11f, 0.10f, 0.11f};
-    for (int i = 0; i < 6; i++) g.text(hd[i], x + PAD + cx[i] * iw, y + 12, colw[i] * iw - 6, 28, T::fsSmall, 700, C(T::muted), i >= 3 ? AL_R : AL_L);
+    for (int i = 0; i < nc; i++) g.text(hd[i], x + PAD + cx[i] * iw, y + 12, colw[i] * iw - 6, 28, T::fsSmall, 700, C(T::muted), i >= 3 ? AL_R : AL_L);
     float ly = y + 44, lh = th - 44 - 8;
     float yy = listBegin(LS_SENS, x, ly, w, lh), y0 = yy;
     wstring lastHw;
     for (auto& r : rows) {
         if (visible(yy, rh)) {
-            float colw[] = {0.27f, 0.13f, 0.23f, 0.11f, 0.10f, 0.11f};
             const wstring* v[] = {&r.hw, &r.group, &r.name, &r.value, &r.mn, &r.mx};
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < nc; i++) {
                 if (i == 0 && r.hw == lastHw) continue;
                 g.text(*v[i], x + PAD + cx[i] * iw, yy, colw[i] * iw - 6, rh, T::fsSmall, i == 3 || i == 0 ? 700 : 400,
                        C(i == 3 || i == 0 ? T::text : T::muted), i >= 3 ? AL_R : AL_L);
@@ -922,7 +1262,6 @@ float drawProcs(float x, float y, float w, float h) {
 }
 
 // ------------------------------------------------------------------ "Sesiuni de joc" (subpagina din tabul GPU)
-bool gamesOpen = false;
 wstring gameName(const GameSession& s) {
     if (s.exe.empty()) return tr(L"Joc necunoscut");
     wstring n = s.exe;
@@ -974,10 +1313,6 @@ float gameCard(float x, float y, float w, const GameSession& s, bool live) {
     return y + h;
 }
 float drawGames(float x, float y, float w, float h) {
-    const float BH = 34;
-    button(x, y, 120, BH, tr(L"Înapoi"), [] { gamesOpen = false; }, BT_GHOST, true, 0xE72B);
-    g.text(tr(L"Media și maximul pe durata fiecărui joc. Se păstrează ultimele 20 de sesiuni."), x + 140, y, w - 140, BH, T::fsSmall, 400, C(T::muted), AL_R);
-    y += BH + GAP;
     if (g_sens.gameActive) y = gameCard(x, y, w, g_sens.curGame, true) + GAP;
     if (g_sens.games.empty() && !g_sens.gameActive) {
         card(x, y, w, 120);
@@ -1091,7 +1426,7 @@ float drawSystem(float x, float y, float w, float h) {
         {T::I::chip, tr(L"Procesor"), S.cpu}, {T::I::ram, tr(L"RAM totală"), fmtBytes((double)L.memTotal)},
         {T::I::gpu, tr(L"Plăci video"), S.gpus}, {T::I::disk, tr(L"Discuri"), dsk},
         {T::I::chip, tr(L"Nuclee / fire"), S.cores ? F(L"%d / %d", S.cores, S.threads) : wstring(L"—")},
-        {T::I::pulse, tr(L"Frecvență de bază"), S.baseMHz ? F(L"%.2f GHz", S.baseMHz / 1000.0) : wstring(L"—")},
+        {T::I::pulse, tr(L"Frecvență de bază"), S.baseMHz ? Fv(L"%.2f GHz", S.baseMHz / 1000.0) : wstring(L"—")},
         {(wchar_t)0xE81E, tr(L"Cache L2 / L3"), cache},
         {T::I::gpu, tr(L"Memorie video"), !std::isnan(gp.memTotalMB) && gp.memTotalMB > 0 ? fmtBytes(gp.memTotalMB * 1048576.0) : wstring(L"—")},
         {T::I::laptop, tr(L"Nume PC"), S.pc}, {T::I::info, L"Build", S.build},
@@ -1149,151 +1484,25 @@ float drawSystem(float x, float y, float w, float h) {
     w = ramW;
     card(x, y, w, hm);
     cardTitle(x, y, w, tr(L"Module RAM"));
-    float iw = w - 2 * PAD, cx[] = {0, 0.26f, 0.45f, 0.65f, 0.83f};
-    const wchar_t* hd[] = {tr(L"Slot"), tr(L"Producător"), tr(L"Cod produs"), tr(L"Capacitate"), tr(L"Frecvență")};
-    for (int i = 0; i < 5; i++) g.text(hd[i], x + PAD + cx[i] * iw, y + 40, iw * 0.2f, 26, T::fsSmall, 700, C(T::muted));
+    float iw = w - 2 * PAD, cx[] = {0, 0.28f, 0.64f, 0.79f, 1.f};
+    const wchar_t* hd[] = {tr(L"Slot"), tr(L"Model"), tr(L"Mărime"), tr(L"Frecvență")};
+    for (int i = 0; i < 4; i++) g.text(hd[i], x + PAD + cx[i] * iw, y + 40, (cx[i + 1] - cx[i]) * iw - 6, 26, T::fsSmall, 700, C(T::muted));
     float yy = y + 68;
     for (auto& m : S.ram) {
-        wstring v[] = {m.slot, m.maker, m.part, F(L"%u GB", m.mb / 1024), F(L"%u MT/s", m.cfgSpeed)};
-        for (int i = 0; i < 5; i++) g.text(v[i], x + PAD + cx[i] * iw, yy, iw * 0.22f, rhRam, T::fsSmall, 500, C(T::text));
+        wstring slot = m.slot;
+        if (slot.rfind(L"Controller", 0) == 0 && slot.find(L'-') != wstring::npos) slot = slot.substr(slot.find(L'-') + 1);
+        if (slot.rfind(L"Channel", 0) == 0) slot = slot.substr(7);  // "ChannelA-DIMM0" -> "A-DIMM0"
+        wstring v[] = {slot, m.maker + (m.maker.empty() ? L"" : L" ") + m.part, F(L"%u GB", m.mb / 1024), F(L"%u MT/s", m.cfgSpeed)};
+        for (int i = 0; i < 4; i++) g.text(v[i], x + PAD + cx[i] * iw, yy, (cx[i + 1] - cx[i]) * iw - 6, rhRam, T::fsSmall, 500, C(T::text));
         yy += rhRam;
     }
     return y + hm;
 }
 // ------------------------------------------------------------------ "Ce poți optimiza" (subpagina din Prezentare)
 // Adună lucrurile obișnuite de optimizat din datele pe care aplicația le are deja (ultimul minut) și spune ce se poate face.
-bool diagOpen = false;
-float avgLast(int id, int n) {
-    auto& r = g_sens.hist[id];
-    double s = 0; int k = 0;
-    for (int i = std::max(0, r.count - n); i < r.count; i++) { float v = r.at(i); if (!std::isnan(v)) { s += v; k++; } }
-    return k ? float(s / k) : NAN;
-}
 float drawDiag(float x, float y, float w, float h) {
-    const float BH = 34;
     float yEnd = y + h;
-    button(x, y, 120, BH, tr(L"Înapoi"), [] { diagOpen = false; }, BT_GHOST, true, 0xE72B);
-    y += BH + GAP;
-    auto& L = g_sens.live; auto& gp = L.gpu;
-    struct Chk { int lvl; wchar_t ic; wstring title, detail, advice; };
-    std::vector<Chk> ck;
-    auto procs = g_sens.procs;
-    const ProcRow* topCpu = nullptr; const ProcRow* topMem = nullptr;
-    for (auto& p : procs) {
-        if (p.pid == 0 || p.name == L"Idle" || p.name == L"System Idle Process") continue;
-        if (!topCpu || p.cpu > topCpu->cpu) topCpu = &p;
-        if (!topMem || p.mem > topMem->mem) topMem = &p;
-    }
-    // procesor
-    float ca = avgLast(H_CPU, 30);
-    int lv = ca >= 85 ? 2 : ca >= 60 ? 1 : 0;
-    ck.push_back({lv, T::I::chip, tr(L"Procesor"),
-                  F(tr(L"Încărcare medie %.0f%% în ultimul minut"), ca) + (topCpu && topCpu->cpu >= 5 ? F(tr(L"  ·  cel mai mult: %s (%.0f%%)"), topCpu->name.c_str(), topCpu->cpu) : wstring()),
-                  lv ? (topCpu ? F(tr(L"Închide %s dacă nu ai nevoie de el acum sau așteaptă să termine."), topCpu->name.c_str()) : wstring())
-                     : wstring(tr(L"Procesorul are destulă rezervă."))});
-    // memorie
-    float mp = L.memPct();
-    lv = mp >= 90 ? 2 : mp >= 80 ? 1 : 0;
-    ck.push_back({lv, T::I::ram, tr(L"Memorie (RAM)"),
-                  F(tr(L"Folosită %.0f%% (%s din %s)"), mp, fmtBytes(double(L.memTotal - L.memAvail)).c_str(), fmtBytes((double)L.memTotal).c_str()) +
-                      (topMem ? F(tr(L"  ·  cel mai mult: %s (%s)"), topMem->name.c_str(), fmtBytes((double)topMem->mem).c_str()) : wstring()),
-                  lv ? wstring(tr(L"Închide programe sau file din browser pe care nu le folosești.")) +
-                           (L.memTotal < 8ull * 1073741824ull ? tr(L" Cu mai puțin de 8 GB, mai multă RAM ajută mult.") : L"")
-                     : wstring(tr(L"Memoria nu e o problemă acum."))});
-    // activitatea discului
-    int nSsd = 0;
-    for (auto& d : g_sens.disks) if (d.ssd || d.nvme) nSsd++;
-    float da = avgLast(H_DACT, 30);
-    lv = da >= 90 ? 2 : da >= 60 ? 1 : 0;
-    ck.push_back({lv, T::I::disk, tr(L"Activitatea discului"),
-                  F(tr(L"Activ %.0f%% din timp  ·  citire %s, scriere %s"), da, fmtRate(L.diskR).c_str(), fmtRate(L.diskW).c_str()),
-                  lv ? wstring(tr(L"Ceva citește sau scrie mult (actualizări, antivirus, sincronizare în cloud). De obicei trece singur.")) +
-                           (g_sens.disksReady && !nSsd ? tr(L" Un SSD ar face PC-ul mult mai rapid.") : L"")
-                     : wstring(tr(L"Discul nu e ocupat."))});
-    // spatiu pe discul de sistem
-    wchar_t wd[MAX_PATH] = {}; GetWindowsDirectoryW(wd, MAX_PATH);
-    wstring sysRoot = wstring(wd).substr(0, 3);
-    for (auto& p : g_sens.parts) {
-        if (_wcsicmp(p.root.c_str(), sysRoot.c_str()) || !p.total) continue;
-        float pct = 100.f * (p.total - p.free) / p.total;
-        lv = pct >= 95 ? 2 : pct >= 90 ? 1 : 0;
-        ck.push_back({lv, T::I::disk, tr(L"Spațiu pe discul Windows"), F(tr(L"%s plin %.0f%%, liber %s"), p.root.substr(0, 2).c_str(), pct, fmtBytes((double)p.free).c_str()),
-                      lv ? wstring(tr(L"Windows încetinește când discul e aproape plin. Șterge fișiere mari sau curăță cu NimbusCHK."))
-                         : wstring(tr(L"Spațiu liber suficient."))});
-    }
-    // temperaturi si limitarea frecventei
-    float ct = L.tempSrc >= 2 ? L.cpuTemp : NAN;
-    bool thr = gp.ok && (gp.throttle & (0x40 | 0x08));
-    lv = (!std::isnan(gp.temp) && gp.temp >= 87) || (!std::isnan(ct) && ct >= 90) ? 2
-       : (!std::isnan(gp.temp) && gp.temp >= 80) || (!std::isnan(ct) && ct >= 80) || thr ? 1 : 0;
-    wstring td = L"CPU " + (std::isnan(ct) ? wstring(L"—") : F(L"%.0f °C", ct)) + L"  ·  GPU " + fmtVal(gp.temp, VF_DEG);
-    if (thr) td += tr(L"  ·  placa video își reduce frecvența");
-    ck.push_back({lv, T::I::thermo, tr(L"Temperaturi"), td,
-                  lv ? wstring(tr(L"Când se încinge, PC-ul își reduce viteza. Curăță praful, verifică ventilatoarele, nu bloca aerisirile."))
-                     : wstring(tr(L"Temperaturile sunt în regulă."))});
-    // placa video
-    if (gp.ok) {
-        float ga = avgLast(H_GPU, 30);
-        lv = ga >= 95 ? 1 : 0;
-        ck.push_back({lv, T::I::gpu, tr(L"Placa video"), F(tr(L"Încărcare medie %.0f%% în ultimul minut"), ga),
-                      lv ? wstring(tr(L"E la maxim: normal într-un joc. Altfel, vezi ce o folosește (browser cu video, minare)."))
-                         : wstring(tr(L"Placa video are rezervă."))});
-    }
-    // sanatatea discurilor
-    if (g_sens.disksReady) {
-        wstring bad, worn;
-        for (auto& d : g_sens.disks) {
-            if (d.critWarn > 0) bad += (bad.empty() ? L"" : L", ") + d.model;
-            else if (d.wear >= 90) worn += (worn.empty() ? L"" : L", ") + d.model;
-        }
-        lv = !bad.empty() ? 2 : !worn.empty() ? 1 : 0;
-        ck.push_back({lv, T::I::shield, tr(L"Sănătatea discurilor"),
-                      !bad.empty() ? F(tr(L"Problemă critică: %s"), bad.c_str()) : !worn.empty() ? F(tr(L"Aproape uzat: %s"), worn.c_str()) : wstring(tr(L"Niciun disc nu raportează probleme")),
-                      lv ? wstring(tr(L"Fă acum o copie de siguranță a datelor importante. Un disc care cedează face PC-ul lent și instabil."))
-                         : wstring(tr(L"Discurile sunt sănătoase."))});
-    }
-    // repornire
-    lv = L.uptimeSec >= 7 * 86400ull ? 1 : 0;
-    ck.push_back({lv, T::I::power, tr(L"Ultima repornire"), F(tr(L"Pornit de %s"), fmtDur(L.uptimeSec).c_str()),
-                  lv ? wstring(tr(L"Repornește PC-ul: eliberează memoria și termină actualizările în așteptare."))
-                     : wstring(tr(L"Repornit de curând."))});
-    // stabilitate: opriri neasteptate, ecrane albastre, driverul video cazut (ultimele 7 zile, din jurnalul Windows)
-    if (g_sens.eventsReady) {
-        FILETIME now; GetSystemTimeAsFileTime(&now);
-        uint64_t lim = (((uint64_t)now.dwHighDateTime << 32) | now.dwLowDateTime) - 7ull * 86400 * 10000000;
-        int nCrash = 0, nBsod = 0, nGpu = 0, nHw = 0;
-        wstring lastCode;
-        for (auto& e : g_sens.events) {
-            if (e.time < lim) continue;
-            if (e.kind == EV_CRASH) nCrash++;
-            if (e.kind == EV_BSOD) { if (!nBsod) lastCode = e.detail; nBsod++; }
-            if (e.kind == EV_GPU) nGpu++;
-            if (e.kind == EV_HW) nHw++;
-        }
-        lv = nBsod || nHw || nCrash >= 2 ? 2 : nCrash || nGpu ? 1 : 0;
-        wstring d;
-        auto add = [&](int n, const wchar_t* t) { if (n) d += (d.empty() ? L"" : L"  ·  ") + F(t, n); };
-        add(nBsod, tr(L"ecrane albastre: %d")); add(nCrash, tr(L"opriri neașteptate: %d"));
-        add(nGpu, tr(L"driverul video a căzut: %d")); add(nHw, tr(L"erori hardware: %d"));
-        if (d.empty()) d = tr(L"Nicio oprire neașteptată în ultimele 7 zile");
-        wstring adv = nBsod && lastCode.find(L"0x116") == 0 ? wstring(tr(L"Ecranul albastru vine de la placa video: actualizează driverul plăcii video și verifică temperatura ei."))
-                    : nBsod || nHw ? wstring(tr(L"Actualizează driverele (mai ales chipset și placa video) și BIOS-ul. Dacă se repetă, testează memoria RAM cu „Diagnosticare memorie Windows”."))
-                    : nCrash ? wstring(tr(L"Dacă nu s-a luat curentul și nu ai ținut apăsat butonul de pornire, PC-ul s-a blocat: verifică temperaturile și sursa de alimentare."))
-                    : nGpu ? wstring(tr(L"Actualizează driverul plăcii video; dacă se repetă în jocuri, verifică temperatura și consumul plăcii."))
-                           : wstring(tr(L"Windows a pornit și s-a oprit normal. Detalii în tabul Sistem."));
-        ck.push_back({lv, T::I::shield, tr(L"Stabilitate"), d, adv});
-    }
-    // bateria
-    if (L.bat.present) {
-        float hl = L.bat.health();
-        lv = !L.bat.ac || (!std::isnan(hl) && hl < 70) ? 1 : 0;
-        ck.push_back({lv, T::I::battery, tr(L"Baterie"),
-                      batStatus(L.bat) + (std::isnan(hl) ? wstring() : F(tr(L"  ·  sănătate %.0f%%"), hl)),
-                      !L.bat.ac ? wstring(tr(L"Pe baterie, Windows și laptopul reduc performanța ca să economisească energie. Conectează încărcătorul."))
-                      : lv ? wstring(tr(L"Bateria e uzată: ține mai puțin, dar nu încetinește PC-ul cât e la priză."))
-                           : wstring(tr(L"Laptopul e la priză."))});
-    }
-    std::stable_sort(ck.begin(), ck.end(), [](const Chk& a, const Chk& b) { return a.lvl > b.lvl; });
+    auto ck = buildChecks();
     int nBad = 0, nWarn = 0;
     for (auto& c : ck) { if (c.lvl == 2) nBad++; else if (c.lvl == 1) nWarn++; }
 
@@ -1319,8 +1528,11 @@ float drawDiag(float x, float y, float w, float h) {
         card(cx, cy, cw, ch);
         uint32_t col = c.lvl == 2 ? T::bad : c.lvl == 1 ? T::warn : T::ok;
         g.icon(c.ic, cx + PAD, cy + 12, 20, 22, 15, C(T::muted));
-        g.text(c.title, cx + PAD + 28, cy + 12, cw - 2 * PAD - 60, 22, T::fsBody, 700, C(T::text));
-        g.icon(c.lvl ? T::I::warning : T::I::checkCircle, cx + cw - PAD - 22, cy + 12, 22, 22, 15, C(col));
+        float bw = c.act ? std::min(cw * 0.42f, g.textW(actLabel(c.act), T::fsBody, 600) + 32) : 0;
+        if (c.act) actButton(cx + cw - PAD - bw, cy + 9, bw, 28, c.act, c.pid);
+        float iw = c.act ? bw + 8 : 0;
+        g.text(c.title, cx + PAD + 28, cy + 12, cw - 2 * PAD - 60 - iw, 22, T::fsBody, 700, C(T::text));
+        g.icon(c.lvl ? T::I::warning : T::I::checkCircle, cx + cw - PAD - 22 - iw, cy + 12, 22, 22, 15, C(col));
         g.text(c.detail, cx + PAD, cy + 38, cw - 2 * PAD, 20, T::fsSmall, 600, C(c.lvl ? col : T::text));
         g.text(c.advice, cx + PAD, cy + 60, cw - 2 * PAD, ch - 66, T::fsSmall, 400, C(T::muted), TX_WRAP | TX_TOP);
     }
@@ -1331,8 +1543,6 @@ float drawDiag(float x, float y, float w, float h) {
 bool aboutOpen = false;
 float drawAbout(float x, float y, float w, float) {
     const float BH = 34;
-    button(x, y, 120, BH, tr(L"Înapoi"), [] { aboutOpen = false; }, BT_GHOST, true, 0xE72B);
-    y += BH + GAP;
 
     // antet: logo, nume, versiune, descriere scurta, legaturi
     float h = 148;
@@ -1340,20 +1550,23 @@ float drawAbout(float x, float y, float w, float) {
     float ls = 88, lx = x + PAD + 8, ly = y + (h - ls) / 2;
     g.fill(lx, ly, ls, ls, C(0x050E1E), ls * 0.22f);
     g.logo(lx + ls * 0.2f, ly + ls * 0.2f, ls * 0.6f, 0xFFFFFF, true, 0x050E1E);
-    float tx = lx + ls + 22, bw = 190, tw = w - (tx - x) - bw - 2 * PAD;
+    // legaturile: placi, ca toate butoanele din Setari
+    std::vector<TileItem> lk = {
+        {L"GitHub", T::I::globe, -1, false, [] { openShell(L"" NM_URL); }},
+        {tr(L"Actualizări"), T::I::sync, -1, false, [] { openShell(L"" NM_URL "/releases/latest"); }},
+        {tr(L"Raportează"), T::I::warning, -1, false, [] { openShell(L"" NM_URL "/issues"); }}};
+    float ltw = tileGroupW(lk, w * 0.45f), lkw = 3 * ltw + 12;
+    float tx = lx + ls + 22, tw = w - (tx - x) - lkw - 3 * PAD;
     g.wordmark(tx, y + 20, 40, 28);
     g.text(F(tr(L"Versiunea %s  ·  Windows 10 / 11 (x64)"), NM_VERSION_W), tx, y + 62, tw, 20, T::fsSmall, 600, C(T::brandText));
     g.text(tr(L"Monitor hardware nativ și ușor pentru Windows: temperaturi, încărcare, uzură și sănătatea discurilor, cu widget-uri pe desktop."),
-           tx, y + 86, tw, 46, T::fsBody, 400, C(T::muted), TX_WRAP | TX_TOP);
-    float bx = x + w - PAD - bw;
-    button(bx, y + 22, bw, BH, L"GitHub", [] { openShell(L"" NM_URL); }, BT_ACCENT, true, T::I::globe);
-    button(bx, y + 22 + BH + 8, bw, BH, tr(L"Verifică actualizări"), [] { openShell(L"" NM_URL "/releases/latest"); }, BT_NORMAL, true, T::I::sync);
-    button(bx, y + 22 + 2 * (BH + 8), bw, BH, tr(L"Raportează o problemă"), [] { openShell(L"" NM_URL "/issues"); }, BT_NORMAL, true, T::I::warning);
+           tx, y + 86, tw, 56, T::fsBody, 400, C(T::muted), TX_WRAP | TX_TOP);
+    tileGroup(x + w - PAD - lkw, y + (h - TILE_H) / 2, ltw, lk);
     y += h + GAP;
 
     // doua coloane: proiectul si autorul
     float cw = (w - GAP) / 2;
-    h = 214;
+    h = 224;
     card(x, y, cw, h);
     cardTitle(x, y, cw, tr(L"Despre proiect"));
     struct { wchar_t ic; const wchar_t* t; } facts[] = {
@@ -1375,8 +1588,10 @@ float drawAbout(float x, float y, float w, float) {
     g.text(L"DevPrimeTek", ax + PAD, y + 80, cw - 2 * PAD, 20, T::fsBody, 600, C(T::brandText));
     g.text(tr(L"NimbusMON este proiectat, dezvoltat și întreținut de Stefan Barbu sub marca DevPrimeTek."),
            ax + PAD, y + 108, cw - 2 * PAD, 48, T::fsSmall, 400, C(T::muted), TX_WRAP | TX_TOP);
-    button(ax + PAD, y + h - PAD - BH, std::min(220.f, cw - 2 * PAD), BH, tr(L"Profil GitHub DevPrimeTek"),
-           [] { openShell(L"https://github.com/DevPrimeTek"); }, BT_OUTLINE, true, T::I::globe);
+    {
+        std::vector<TileItem> pr = {{tr(L"Profil GitHub"), T::I::globe, -1, false, [] { openShell(L"https://github.com/DevPrimeTek"); }}};
+        tileGroup(ax + PAD, y + h - PAD - TILE_H, tileGroupW(pr, cw), pr);
+    }
     y += h + GAP;
 
     // licenta
@@ -1385,7 +1600,10 @@ float drawAbout(float x, float y, float w, float) {
     cardTitle(x, y, w, tr(L"Licență"));
     g.text(tr(L"Gratuit pentru uz personal și necomercial, sub licența PolyForm Noncommercial 1.0.0. Utilizarea comercială — într-o firmă, vânzarea sau includerea în produse ori servicii plătite — nu este permisă fără acordul autorului."),
            x + PAD, y + 46, w - 2 * PAD - 200, 54, T::fsSmall, 400, C(T::text), TX_WRAP | TX_TOP);
-    button(x + w - PAD - 180, y + 44, 180, BH, tr(L"Citește licența"), [] { openShell(L"" NM_URL "/blob/main/LICENSE.md"); }, BT_NORMAL, true, T::I::info);
+    {
+        std::vector<TileItem> li = {{tr(L"Licența"), T::I::info, -1, false, [] { openShell(L"" NM_URL "/blob/main/LICENSE.md"); }}};
+        tileGroup(x + w - PAD - tileGroupW(li, w), y + 44, tileGroupW(li, w), li);
+    }
     g.text(tr(L"Copyright © 2026 DevPrimeTek by Stefan Barbu. Senzori suplimentari opționali prin LibreHardwareMonitor; date GPU prin NVIDIA NVML."),
            x + PAD, y + h - PAD - 18, w - 2 * PAD, 18, T::fsTiny, 400, C(T::muted));
     return y + h;
@@ -1393,62 +1611,70 @@ float drawAbout(float x, float y, float w, float) {
 
 float drawSettings(float x, float y, float w, float ah) {
     if (aboutOpen) return drawAbout(x, y, w, ah);
-    const float lx = 240, RS = 42, BH = 34;  // coloana butoanelor, pas rand, inaltime buton
-    float h = 44 + 2 * RS + 4;
+    // Toate randurile au eticheta in coloana din stanga si controalele de la acelasi x (cx), in toate cardurile.
+    // Toate butoanele sunt placi (50 px, iconita sus, eticheta jos), cu aceeasi latime in grup.
+    const float lx = 190, TS = TILE_H + 10, SS = 46, RS = 44;  // coloana, pas rand placi / glisor / comutator
+    const float cx = x + PAD + lx, cmax = w - 2 * PAD - lx;
+    auto label = [&](const wstring& t, const wstring& hint, float yy, float h) {
+        if (hint.empty()) { g.text(t, x + PAD, yy, lx - 10, h, T::fsBody, 600, C(T::text)); return; }
+        g.text(t, x + PAD, yy + 2, lx - 10, 20, T::fsBody, 600, C(T::text));
+        g.text(hint, x + PAD, yy + 21, lx - 10, h - 21, T::fsSmall, 400, C(T::muted), TX_WRAP | TX_TOP);
+    };
+    float yy;
+    auto row = [&](const wchar_t* t, const wchar_t* hint, bool on, std::function<void()> fn) {
+        g.text(t, x + PAD, yy, w - 2 * PAD - 60, 20, T::fsBody, 600, C(T::text));
+        g.text(hint, x + PAD, yy + 19, w - 2 * PAD - 70, 18, T::fsSmall, 400, C(T::muted));
+        toggle(x + w - PAD - 46, yy + 5, on, fn);
+        yy += RS;
+    };
+
+    // ---- Aspect: Tema si Limba una sub alta, placi de aceeasi latime
+    std::vector<TileItem> th = {
+        {tr(L"Întunecată"), T::I::moon, -1, g_set.theme == TH_DARK, [] { g_set.theme = TH_DARK; saveSettings(); applyTheme(); }},
+        {tr(L"Luminoasă"), T::I::sun, -1, g_set.theme == TH_LIGHT, [] { g_set.theme = TH_LIGHT; saveSettings(); applyTheme(); }},
+        {tr(L"Ca Windows"), T::I::monitor, -1, g_set.theme == TH_SYSTEM, [] { g_set.theme = TH_SYSTEM; saveSettings(); applyTheme(); }}};
+    std::vector<TileItem> ln;
+    for (int l = 0; l < LANG_COUNT; l++) ln.push_back({LANG_NAMES[l], 0, l, g_lang == l, [l] { setLanguage(l); }});
+    float tw = std::max(tileGroupW(th, cmax), tileGroupW(ln, cmax));
+    float h = 44 + TS + TILE_H + PAD;
     card(x, y, w, h);
     cardTitle(x, y, w, tr(L"Aspect"));
-    // intrarea spre pagina Despre, in dreapta randului de titlu
-    float abw = std::max(150.f, g.textW(tr(L"Despre NimbusMON"), T::fsSmall, 600) + 56);
-    button(x + w - PAD - abw, y + 8, abw, 30, tr(L"Despre NimbusMON"), [] { aboutOpen = true; }, BT_OUTLINE, true, T::I::info);
-    float yy = y + 44;
-    g.text(tr(L"Temă"), x + PAD, yy, 200, BH, T::fsBody, 600, C(T::text));
-    struct { const wchar_t* t; wchar_t ic; int v; } th[] = {{tr(L"Întunecată"), T::I::moon, TH_DARK}, {tr(L"Luminoasă"), T::I::sun, TH_LIGHT}, {tr(L"Ca Windows"), T::I::monitor, TH_SYSTEM}};
-    float bx = x + PAD + lx;
-    for (auto& t : th) {
-        int v = t.v;
-        button(bx, yy, 170, BH, t.t, [v] { g_set.theme = v; saveSettings(); applyTheme(); }, g_set.theme == v ? BT_SELECTED : BT_NORMAL, true, t.ic);
-        bx += 178;
-    }
-    yy += RS;
-    g.text(tr(L"Limbă"), x + PAD, yy, 200, BH, T::fsBody, 600, C(T::text));
-    bx = x + PAD + lx;
-    for (int l = 0; l < LANG_COUNT; l++) {
-        button(bx, yy, 170, BH, LANG_NAMES[l], [l] { setLanguage(l); }, g_lang == l ? BT_SELECTED : BT_NORMAL, true, T::I::globe);
-        bx += 178;
-    }
+    yy = y + 44;
+    label(tr(L"Temă"), L"", yy, TILE_H); tileGroup(cx, yy, tw, th); yy += TS;
+    label(tr(L"Limbă"), L"", yy, TILE_H); tileGroup(cx, yy, tw, ln);
     y += h + GAP;
 
-    auto row = [&](const wchar_t* label, const wchar_t* hint, bool on, std::function<void()> fn) {
-        g.text(label, x + PAD, yy, 300, 20, T::fsBody, 600, C(T::text));
-        g.text(hint, x + PAD, yy + 19, w - 200, 18, T::fsSmall, 400, C(T::muted));
-        toggle(x + w - PAD - 46, yy + 5, on, fn);
-        yy += 44;
-    };
-    h = 44 + 4 * RS + 4 * 44 + 4;
+    // ---- Widget-uri pe desktop
+    std::vector<TileItem> md;
+    {
+        struct { const wchar_t* t; wchar_t ic; int m; } modes[] = {
+            {tr(L"Panou"), 0xE90C, WM_COMPACT}, {tr(L"Carduri"), 0xECA5, WM_BAR_CARD}, {tr(L"Bandă"), 0xE90E, WM_BAR_MINI},
+            {tr(L"Separate"), 0xE8A9, WM_SEPARATE}, {tr(L"Ascunse"), 0xED1A, WM_OFF}};
+        for (auto& m : modes) {
+            int v = m.m;
+            md.push_back({m.t, m.ic, -1, g_set.widgetMode == v, [v] { g_set.widgetMode = v; saveSettings(); widgetsApply(); }});
+        }
+    }
+    std::vector<TileItem> sp;
+    {
+        const wchar_t* names[] = {L"", L"CPU", L"GPU", L"RAM", tr(L"Disc"), tr(L"Rețea"), tr(L"Stocare")};
+        const wchar_t icons[] = {0, T::I::cpu, T::I::gpu, T::I::ram, T::I::gauge, T::I::net, T::I::disk};
+        for (int k = W_SEP_FIRST; k < W_SEP_END; k++)
+            sp.push_back({names[k], icons[k], -1, g_set.sep[k], [k] { g_set.sep[k] = !g_set.sep[k]; saveSettings(); widgetsApply(); },
+                          g_set.widgetMode == WM_SEPARATE});
+    }
+    float tw2 = std::max(tileGroupW(md, cmax), tileGroupW(sp, cmax));
+    h = 44 + 2 * TS + 2 * SS + 4 * RS + 4;
     card(x, y, w, h);
     cardTitle(x, y, w, tr(L"Widget-uri pe desktop"));
     yy = y + 44;
-    g.text(tr(L"Stil"), x + PAD, yy, 200, BH, T::fsBody, 600, C(T::text));
-    struct { const wchar_t* t; int m; } modes[] = {{tr(L"Panou vertical"), WM_COMPACT}, {tr(L"Bandă carduri"), WM_BAR_CARD}, {tr(L"Bandă compactă"), WM_BAR_MINI},
-                                                   {tr(L"Separate"), WM_SEPARATE}, {tr(L"Ascunse"), WM_OFF}};
-    bx = x + PAD + lx;
-    for (auto& md : modes) {
-        int m = md.m;
-        float bw = std::min(150.f, (w - lx - 2 * PAD - 32) / 5);
-        button(bx, yy, bw, BH, md.t, [m] { g_set.widgetMode = m; saveSettings(); widgetsApply(); }, g_set.widgetMode == m ? BT_SELECTED : BT_NORMAL);
-        bx += bw + 8;
-    }
-    yy += RS;
-    g.text(tr(L"Widget-uri separate"), x + PAD, yy, 200, BH, T::fsBody, 600, C(T::text));
-    const wchar_t* names[] = {L"", L"CPU", L"GPU", L"RAM", tr(L"Disc"), tr(L"Rețea"), tr(L"Stocare")};
-    bx = x + PAD + lx;
-    float sbw = std::min(100.f, (w - lx - 2 * PAD) / (W_SEP_END - W_SEP_FIRST) - 6);
-    for (int k = W_SEP_FIRST; k < W_SEP_END; k++) {
-        button(bx, yy, sbw, BH, names[k], [k] { g_set.sep[k] = !g_set.sep[k]; saveSettings(); widgetsApply(); },
-               g_set.sep[k] ? BT_SELECTED : BT_NORMAL, g_set.widgetMode == WM_SEPARATE);
-        bx += sbw + 6;
-    }
-    yy += RS + 2;
+    label(tr(L"Stil"), L"", yy, TILE_H); tileGroup(cx, yy, tw2, md); yy += TS;
+    label(tr(L"Widget-uri separate"), L"", yy, TILE_H); tileGroup(cx, yy, tw2, sp); yy += TS;
+    float slw = std::min(320.f, cmax - 64);
+    label(tr(L"Opacitate"), L"", yy, 36);
+    slider(cx, yy, slw, 36, g_set.opacity, 30, 100); yy += SS;
+    label(tr(L"Opacitate fundal"), tr(L"Cât se vede desktopul prin ele."), yy, SS);
+    slider(cx, yy, slw, 36, g_set.bgOpacity, 0, 100); yy += SS;
     row(tr(L"Mereu deasupra ferestrelor"), tr(L"Altfel widget-urile stau pe desktop, sub ferestre."), g_set.topmost,
         [] { g_set.topmost = !g_set.topmost; saveSettings(); widgetsApply(); });
     row(tr(L"Blochează poziția"), tr(L"Împiedică mutarea accidentală a widget-urilor."), g_set.locked,
@@ -1458,50 +1684,35 @@ float drawSettings(float x, float y, float w, float ah) {
     row(tr(L"Scurtătura Ctrl+Alt+W"), hotkeyOk ? tr(L"Ascunde sau arată widget-urile oricând, de oriunde.")
                                                : tr(L"Ctrl+Alt+W e folosită deja de alt program."),
         g_set.hotkey, [] { g_set.hotkey = !g_set.hotkey; saveSettings(); hotkeyApply(); });
-    g.text(tr(L"Opacitate"), x + PAD, yy, 200, BH, T::fsBody, 600, C(T::text));
-    bx = x + PAD + lx;
-    for (int o : {100, 90, 80, 70, 60}) {
-        button(bx, yy, 70, BH, F(L"%d%%", o), [o] { g_set.opacity = o; saveSettings(); widgetsUpdate(); }, g_set.opacity == o ? BT_SELECTED : BT_NORMAL);
-        bx += 76;
-    }
-    yy += RS;
-    g.text(tr(L"Opacitate fundal"), x + PAD, yy - 1, 220, 20, T::fsBody, 600, C(T::text));
-    g.text(tr(L"Cât de mult se vede desktopul prin widget-uri."), x + PAD, yy + 17, lx - 10, 18, T::fsSmall, 400, C(T::muted));
-    bx = x + PAD + lx;
-    for (int o : {100, 85, 70, 55, 40}) {
-        button(bx, yy, 70, BH, F(L"%d%%", o), [o] { g_set.bgOpacity = o; saveSettings(); widgetsUpdate(); }, g_set.bgOpacity == o ? BT_SELECTED : BT_NORMAL);
-        bx += 76;
-    }
     y += h + GAP;
 
-    h = 44 + RS + 44 + 44 + RS + 30;
+    // ---- Aplicatie
+    std::vector<TileItem> tt, iv, ab;
+    for (int t : {80, 85, 90, 95})
+        tt.push_back({F(L"%d °C", t), T::I::thermo, -1, g_set.notifyTemp == t, [t] { g_set.notifyTemp = t; saveSettings(); }, g_set.notify});
+    for (int ms : {1000, 2000, 5000})
+        iv.push_back({F(L"%d s", ms / 1000), T::I::clock, -1, g_set.interval == ms, [ms] { g_set.interval = ms; g_sens.intervalMs = ms; saveSettings(); }});
+    ab.push_back({tr(L"Despre"), T::I::info, -1, false, [] { aboutOpen = true; }});
+    float tw3 = std::max({tileGroupW(tt, cmax), tileGroupW(iv, cmax), tileGroupW(ab, cmax)});
+    h = 44 + 2 * RS + 3 * TS - 10 + PAD;
     card(x, y, w, h);
     cardTitle(x, y, w, tr(L"Aplicație"));
     yy = y + 44;
-    g.text(tr(L"Interval de actualizare"), x + PAD, yy, 220, BH, T::fsBody, 600, C(T::text));
-    bx = x + PAD + lx;
-    for (int ms : {1000, 2000, 5000}) {
-        button(bx, yy, 90, BH, F(L"%d s", ms / 1000), [ms] { g_set.interval = ms; g_sens.intervalMs = ms; saveSettings(); },
-               g_set.interval == ms ? BT_SELECTED : BT_NORMAL);
-        bx += 96;
-    }
-    g.text(tr(L"Interval mai mare = consum și mai mic."), bx + 10, yy, 320, BH, T::fsSmall, 400, C(T::muted));
-    yy += RS + 2;
-    row(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, disc aproape plin, disc cu probleme, baterie descărcată."), g_set.notify,
-        [] { g_set.notify = !g_set.notify; saveSettings(); });
-    g.text(tr(L"Prag temperatură"), x + PAD, yy - 1, 220, 20, T::fsBody, 600, C(T::text));
-    g.text(tr(L"Pentru procesor și placa video."), x + PAD, yy + 17, lx - 10, 18, T::fsSmall, 400, C(T::muted));
-    bx = x + PAD + lx;
-    for (int t : {80, 85, 90, 95}) {
-        button(bx, yy, 80, BH, F(L"%d °C", t), [t] { g_set.notifyTemp = t; saveSettings(); }, g_set.notifyTemp == t ? BT_SELECTED : BT_NORMAL, g_set.notify);
-        bx += 86;
-    }
-    yy += RS + 2;
     row(tr(L"Pornește cu Windows"), tr(L"Pornește în tray, doar cu widget-urile (fereastra se deschide la cerere)."), autostartEnabled(),
         [] { setAutostart(!autostartEnabled()); });
-    g.icon(T::I::pulse, x + PAD, yy - 4, 18, 24, 13, C(T::ok));
+    row(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, disc aproape plin, disc cu probleme, baterie descărcată."), g_set.notify,
+        [] { g_set.notify = !g_set.notify; saveSettings(); });
+    label(tr(L"Prag temperatură"), tr(L"Pentru procesor și placa video."), yy, TILE_H);
+    tileGroup(cx, yy, tw3, tt); yy += TS;
+    label(tr(L"Interval de actualizare"), L"", yy, TILE_H);
+    float ex = tileGroup(cx, yy, tw3, iv);
+    g.text(tr(L"Interval mai mare = consum și mai mic."), ex + 14, yy, x + w - PAD - ex - 14, TILE_H, T::fsSmall, 400, C(T::muted), TX_WRAP);
+    yy += TS;
+    label(L"NimbusMON", L"", yy, TILE_H);
+    ex = tileGroup(cx, yy, tw3, ab);
+    g.icon(T::I::pulse, ex + 14, yy, 18, TILE_H, 13, C(T::ok));
     g.text(F(tr(L"Consumul NimbusMON acum:  RAM %s (privat %s)  ·  CPU %.2f%%"), fmtBytes((double)selfWs).c_str(), fmtBytes((double)selfMem).c_str(), selfCpu),
-           x + PAD + 26, yy - 4, w - 2 * PAD, 24, T::fsSmall, 600, C(T::ok));
+           ex + 38, yy, x + w - PAD - ex - 38, TILE_H, T::fsSmall, 600, C(T::ok), TX_WRAP);
     return y + h;
 }
 
@@ -1524,89 +1735,111 @@ void paint() {
     RECT rc; GetClientRect(g_main, &rc);
     W = rc.right * 96.f / dpi; H = rc.bottom * 96.f / dpi;
     hits.clear();
+    sliders.clear();
     clipT = 0; clipB = 1e9f;
     rt->BeginDraw();
     rt->Clear(C(T::bg));
     Sensors::Shared lock(g_sens);
 
-    // bara de titlu
-    g.logo(18, (TOP - 20) / 2, 20, T::dark ? 0xFFFFFF : T::text, true, T::bg);
-    g.line(50, 14, 50, TOP - 14, C(T::brand, 0.8f), 1.5f);
-    g.wordmark(60, 0, TOP, 16.5f);
+    // bara laterala, pe toata inaltimea, cu iconita sus (aceeasi pozitie si marime ca in NimbusCHK);
+    // numele apare doar in titlul de bun venit si in Despre
+    float sw = T::sidebarW;
+    g.fill(0, 0, sw, H, C(T::sidebar));
+    g.line(sw, 0, sw, H, C(T::border), 1);
+    g.logo(20, 20, 42, T::dark ? 0xFFFFFF : T::text, true, T::sidebar);
+    float ty = 104;
+    for (int i = 0; i < TB_COUNT; i++) {
+        bool sel = i == tab;
+        bool hv = region(14, ty, sw - 28, 46, [i] { tab = i; aboutOpen = false; diagOpen = false; gamesOpen = false; });
+        if (sel) {
+            g.fill(14, ty, sw - 28, 46, C(T::navSel), 10);
+            g.fill(0, ty + 6, 4, 34, C(T::brand), 2);
+        } else if (hv) g.fill(14, ty, sw - 28, 46, C(T::hover, 0.8f), 10);
+        g.icon(TAB_ICON[i], 26, ty, 26, 46, 17, C(T::text, sel || hv ? 1.f : 0.85f));
+        // textele lungi (ex. RU) trec pe doua randuri
+        bool two = g.textW(tr(TABS[i]), T::fsBody + 1.5f, sel ? 600 : 500) > sw - 84;
+        g.text(tr(TABS[i]), 64, ty, sw - 84, 46, two ? T::fsBody : T::fsBody + 1.5f, sel ? 600 : 500, C(T::text, sel || hv ? 1.f : 0.88f), two ? TX_WRAP : 0);
+        ty += 52;
+    }
+    // stare rapida jos in bara laterala (aceleasi fonturi si pozitii ca zona de jos din NimbusCHK)
+    {
+        auto& L = g_sens.live;
+        int n = 2 + (L.gpu.ok ? 1 : 0) + (L.bat.present ? 1 : 0);
+        float sy = H - 46 - 28 - 24 * (n - 1);
+        // Administrator: acelasi loc in NimbusMON si NimbusCHK (deasupra starii rapide)
+        float ay = sy - 12 - 36;
+        if (!isAdmin()) {
+            bool hv = region(14, ay, sw - 28, 36, [] { relaunchAdmin(); });
+            g.fill(14, ay, sw - 28, 36, C(T::warn, hv ? 0.16f : 0.06f), 9);
+            g.stroke(14.5f, ay + .5f, sw - 29, 35, C(T::warn, 0.5f), 9, 1);
+            g.icon(T::I::shield, 26, ay, 20, 36, 14, C(T::warn));
+            g.text(tr(L"Administrator"), 52, ay, sw - 80, 36, T::fsBody, 600, C(T::warn));
+        } else {
+            g.circle(28, ay + 18, 4, C(T::ok));
+            g.text(tr(L"Administrator"), 40, ay, sw - 54, 36, T::fsSmall, 600, C(T::text, 0.85f));
+        }
+        auto quick = [&](uint32_t c, const wstring& t) {
+            g.circle(28, sy + 11, 4, C(c));
+            g.text(t, 40, sy, sw - 50, 22, T::fsSmall, 600, C(T::text, 0.85f));
+            sy += 24;
+        };
+        quick(T::cCpu, (g_sens.hist[H_CPU].count ? F(L"CPU  %.0f%%", L.cpu) : wstring(L"CPU  —")) + (L.tempSrc ? F(L"  ·  %.0f°", L.cpuTemp) : wstring()));
+        if (L.gpu.ok) quick(T::cGpu, L"GPU  " + fmtVal(L.gpu.util, VF_PCT) + (std::isnan(L.gpu.temp) ? wstring() : F(L"  ·  %.0f°", L.gpu.temp)));
+        quick(T::cRam, L.memTotal ? F(L"RAM  %.0f%%", L.memPct()) : wstring(L"RAM  —"));
+        if (L.bat.present) quick(batCol(L.bat), tr(L"Baterie") + (std::isnan(L.bat.pct) ? wstring(L"  —") : F(L"  %.0f%%", L.bat.pct)) + (L.bat.charging ? L"  ⚡" : L""));
+        if (!selfWs) {  // prima desenare, inainte de primul tic
+            PROCESS_MEMORY_COUNTERS_EX pm{sizeof pm};
+            if (GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pm, sizeof pm)) { selfMem = pm.PrivateUsage; selfWs = pm.WorkingSetSize; }
+        }
+        g.icon(T::I::info, 20, H - 46, 18, 22, 13, C(T::muted));
+        g.text(selfWs ? F(L"v%s  ·  %s RAM", NM_VERSION_W, fmtBytes((double)selfWs).c_str()) : F(L"v%s", NM_VERSION_W), 44, H - 46, sw - 50, 22, T::fsSmall, 500, C(T::muted));
+    }
+
+    // butoanele ferestrei, in dreapta sus peste zona de continut
     float bw = 46, bx = W - bw;
     titleButton(bx, bw, T::I::close, [] { PostMessageW(g_main, WM_CLOSE, 0, 0); }, true); bx -= bw;
     titleButton(bx, bw, IsZoomed(g_main) ? T::I::restore : T::I::maximize, [] { ShowWindow(g_main, IsZoomed(g_main) ? SW_RESTORE : SW_MAXIMIZE); }); bx -= bw;
     titleButton(bx, bw, T::I::minimize, [] { ShowWindow(g_main, SW_MINIMIZE); }); bx -= bw + 6;
     titleButton(bx, bw, T::dark ? T::I::sun : T::I::moon, [] { g_set.theme = T::dark ? TH_LIGHT : TH_DARK; saveSettings(); applyTheme(); });
 
-    // bara laterala
-    float sw = T::sidebarW;
-    g.fill(0, TOP, sw, H - TOP, C(T::sidebar, T::dark ? 0.55f : 0.7f));
-    g.line(sw, TOP, sw, H, C(T::border), 1);
-    float ty = TOP + 14;
-    for (int i = 0; i < TB_COUNT; i++) {
-        bool sel = i == tab;
-        bool hv = region(12, ty, sw - 24, 40, [i] { tab = i; aboutOpen = false; diagOpen = false; gamesOpen = false; });
-        if (sel) {
-
-            g.fill(12, ty, sw - 24, 40, C(T::accent), 10);
-        } else if (hv) g.fill(12, ty, sw - 24, 40, C(T::hover, 0.7f), 10);
-        uint32_t c = sel ? T::onAccent : hv ? T::text : T::muted;
-        g.icon(TAB_ICON[i], 24, ty, 22, 40, 14, C(c));
-        g.text(tr(TABS[i]), 56, ty, sw - 70, 40, T::fsBody, sel ? 700 : 500, C(sel ? T::onAccent : T::text, sel || hv ? 1.f : 0.85f));
-        ty += 46;
-    }
-    // stare rapida jos in bara laterala
-    auto& L = g_sens.live;
-    float sy = H - 118 - (L.bat.present ? 24 : 0);
-    auto quick = [&](uint32_t c, const wstring& t) {
-        g.circle(26, sy + 11, 4, C(c));
-        g.text(t, 38, sy, sw - 44, 22, T::fsSmall, 600, C(T::text));
-        sy += 24;
-    };
-    quick(T::cCpu, F(L"CPU  %.0f%%", L.cpu) + (L.tempSrc ? F(L"  ·  %.0f°", L.cpuTemp) : wstring()));
-    if (L.gpu.ok) quick(T::cGpu, L"GPU  " + fmtVal(L.gpu.util, VF_PCT) + (std::isnan(L.gpu.temp) ? wstring() : F(L"  ·  %.0f°", L.gpu.temp)));
-    quick(T::cRam, F(L"RAM  %.0f%%", L.memPct()));
-    if (L.bat.present) quick(batCol(L.bat), tr(L"Baterie") + (std::isnan(L.bat.pct) ? wstring(L"  —") : F(L"  %.0f%%", L.bat.pct)) + (L.bat.charging ? L"  ⚡" : L""));
-    g.text(F(L"v%s  ·  %s RAM", NM_VERSION_W, fmtBytes((double)selfWs).c_str()), 22, sy + 4, sw - 30, 20, T::fsTiny, 400, C(T::muted));
-
-    // antet de pagina: titlu + stare
-    float x = sw + 24, cw = W - x - 24;
-    float tw, hy = TOP + 8;
-    if (tab == TB_OVERVIEW) {
-        // prima pagina: bun venit + o fraza despre ce face aplicatia
+    // antet de pagina: titlu mare (+ stare), sub el o fraza (ca in NimbusCHK)
+    float x = sw + 28, cw = W - x - 28;
+    float tw, hy = 26;
+    // subpagina deschisa: titlul ei si "Inapoi" in dreapta antetului
+    bool sub = (tab == TB_OVERVIEW && diagOpen) || (tab == TB_GPU && gamesOpen) || (tab == TB_SET && aboutOpen);
+    wstring hb; wchar_t hbIc = 0; std::function<void()> hbFn; int hbSt = BT_ACCENT;
+    if (sub) {
+        hb = tr(L"Înapoi"); hbIc = 0xE72B; hbSt = BT_OUTLINE;
+        hbFn = [] { diagOpen = gamesOpen = aboutOpen = false; };
+    } else if (tab == TB_SYS) { hb = tr(L"Salvează raport"); hbIc = T::I::list; hbFn = [] { saveReport(); }; }
+    else if (tab == TB_GPU) { hb = tr(L"Sesiuni de joc"); hbIc = T::I::gpu; hbFn = [] { gamesOpen = true; }; }
+    float hbw = hb.empty() ? 0 : std::max(160.f, g.textW(hb, T::fsBody, 600) + 56);
+    if (!hb.empty()) button(x + cw - hbw, 60, hbw, 36, hb, hbFn, hbSt, true, hbIc);
+    float pw = cw - (hbw ? hbw + 20 : 0);  // latimea frazei de sub titlu
+    wstring phrase;
+    if (tab == TB_OVERVIEW && !sub) {
         wstring t = tr(L"Bine ai venit în");
-        float t1 = g.textW(t, 24, 800, FT_DISPLAY) + 10;
-        hy = TOP - 2;
-        g.text(t, x, hy, t1 + 4, 44, 24, 800, C(T::text), 0, FT_DISPLAY);
-        tw = t1 + g.wordmark(x + t1, hy + 3, 44, 24);
-        g.text(tr(L"Urmărește în timp real procesorul, placa video, memoria și discurile și te anunță când ceva nu e în regulă."),
-               x, TOP + 34, cw - (isAdmin() ? 0 : 210) - 250, 22, T::fsBody, 400, C(T::muted));
+        float t1 = g.textW(t, 28, 800, FT_DISPLAY) + 10;
+        g.text(t, x, hy, t1 + 4, 40, 28, 800, C(T::text), 0, FT_DISPLAY);
+        tw = t1 + g.wordmark(x + t1, hy + 3, 40, 28);  // inscriptia vectoriala, literele cat textul
+        phrase = tr(L"Urmărește în timp real procesorul, placa video, memoria și discurile și te anunță când ceva nu e în regulă.");
     } else {
-        g.text(tr(TABS[tab]), x, hy, 400, 44, 24, 700, C(T::text), 0, FT_DISPLAY);
-        tw = g.textW(tr(TABS[tab]), 24, 700, FT_DISPLAY);
+        wstring t = !sub ? wstring(tr(TABS[tab])) : diagOpen ? wstring(tr(L"Ce poți optimiza")) : gamesOpen ? wstring(tr(L"Sesiuni de joc")) : wstring(tr(L"Despre NimbusMON"));
+        g.text(t, x, hy, pw, 40, 28, 800, C(T::text), 0, FT_DISPLAY);
+        tw = g.textW(t, 28, 800, FT_DISPLAY);
+        // fraza de sub titlu: pe fiecare pagina, la aceeasi pozitie (ca in NimbusCHK)
+        static const wchar_t* PH[TB_COUNT] = {
+            L"", L"Încărcarea procesorului pe nuclee, frecvența și ce ocupă memoria.",
+            L"Viteza, temperatura și consumul plăcii video și ce o limitează.", L"Partițiile, sănătatea discurilor și activitatea lor.",
+            L"Toate temperaturile, ventilatoarele și consumurile citite de aplicație.", L"Programele care rulează, cu procesor, placă video, rețea și memorie.",
+            L"Componentele PC-ului, modulele RAM, restarturile și erorile.", L"Aspect, widget-uri pe desktop și comportamentul aplicației."};
+        phrase = tr(PH[tab]);
+        if (gamesOpen && tab == TB_GPU) phrase = tr(L"Media și maximul pe durata fiecărui joc. Se păstrează ultimele 20 de sesiuni.");
+        if (diagOpen && tab == TB_OVERVIEW) phrase = tr(L"Verificările din ultimul minut, cu ce poți face pentru fiecare.");
+        if (aboutOpen && tab == TB_SET) phrase = tr(L"Versiunea, autorul și licența.");
     }
-    std::vector<wstring> crit, warn;
-    g_sens.issues(crit, warn);
-    wstring hs = !crit.empty() ? F(tr(L"%zu problemă(e) critice"), crit.size()) : !warn.empty() ? F(tr(L"%zu avertisment(e)"), warn.size()) : tr(L"Totul în parametri");
-    uint32_t hc = !crit.empty() ? T::bad : !warn.empty() ? T::warn : T::ok;
-    g.text(L"–", x + tw + 10, hy, 20, 44, T::fsBody, 600, C(T::muted));
-    g.text(hs, x + tw + 28, hy, 400, 44, T::fsBody, 700, C(hc));
-    g.icon(crit.empty() && warn.empty() ? T::I::check : T::I::warning, x + tw + 32 + g.textW(hs, T::fsBody, 700), hy, 18, 44, 12, C(hc));
-    if (!isAdmin())
-        button(x + cw - 190, TOP + 13, 190, 34, tr(L"Administrator"), [] { relaunchAdmin(); }, BT_OUTLINE, true, T::I::shield);
-    if (tab == TB_OVERVIEW && !diagOpen) {
-        float dw = std::max(220.f, g.textW(tr(L"Ce poți optimiza"), T::fsBody, 600) + 56);
-        button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"Ce poți optimiza"), [] { diagOpen = true; }, BT_ACCENT, true, T::I::tip);
-    }
-    if (tab == TB_SYS) {
-        float dw = std::max(200.f, g.textW(tr(L"Salvează raport"), T::fsBody, 600) + 56);
-        button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"Salvează raport"), [] { saveReport(); }, BT_ACCENT, true, T::I::list);
-    }
-    if (tab == TB_GPU && !gamesOpen) {
-        float dw = std::max(200.f, g.textW(tr(L"Sesiuni de joc"), T::fsBody, 600) + 56);
-        button(x + cw - (isAdmin() ? 0 : 190 + GAP) - dw, TOP + 13, dw, 34, tr(L"Sesiuni de joc"), [] { gamesOpen = true; }, BT_ACCENT, true, T::I::gpu);
-    }
+    if (!phrase.empty()) g.text(phrase, x, 66, pw, 24, T::fsBody + 1.5f, 400, C(T::muted));
+    (void)tw;
 
     // continut derulabil
     float top = CONTENT_TOP;
@@ -1705,11 +1938,26 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         case WM_GETMINMAXINFO: {
             auto* mi = (MINMAXINFO*)lp;
-            mi->ptMinTrackSize = {LONG(1100 * dpi / 96), LONG(760 * dpi / 96)};
+            mi->ptMinTrackSize = {LONG(1120 * dpi / 96), LONG(760 * dpi / 96)};
             return 0;
         }
+        case WM_LBUTTONDOWN: {
+            float x = GET_X_LPARAM(lp) * 96.f / dpi, y = GET_Y_LPARAM(lp) * 96.f / dpi;
+            for (auto& s : sliders)
+                if (x >= s.r.left - 10 && x < s.r.right + 10 && y >= s.r.top && y < s.r.bottom) {
+                    drag = s; dragOn = true; dragTick = 0;
+                    SetCapture(h);
+                    sliderSet(x);
+                    return 0;
+                }
+            break;
+        }
+        case WM_CAPTURECHANGED:
+            if (dragOn) { dragOn = false; saveSettings(); widgetsUpdate(); InvalidateRect(h, nullptr, FALSE); }
+            return 0;
         case WM_MOUSEMOVE: {
             mx = GET_X_LPARAM(lp) * 96.f / dpi; my = GET_Y_LPARAM(lp) * 96.f / dpi;
+            if (dragOn) { sliderSet(mx); return 0; }
             TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h, 0};
             TrackMouseEvent(&t);
             int hh = hitAt(mx, my);
@@ -1721,6 +1969,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (LOWORD(lp) == HTCLIENT) { SetCursor(LoadCursor(nullptr, hoverHit >= 0 ? IDC_HAND : IDC_ARROW)); return TRUE; }
             break;
         case WM_LBUTTONUP: {
+            if (dragOn) { ReleaseCapture(); return 0; }  // WM_CAPTURECHANGED salveaza si aplica
             float x = GET_X_LPARAM(lp) * 96.f / dpi, y = GET_Y_LPARAM(lp) * 96.f / dpi;
             int i = hitAt(x, y);
             if (i >= 0) {
@@ -1736,6 +1985,16 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             POINT p{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
             ScreenToClient(h, &p);
             float d = -GET_WHEEL_DELTA_WPARAM(wp) / 120.f * 90.f;
+            {   // rotita pe un glisor: ±5%
+                float sx = p.x * 96.f / dpi, sy = p.y * 96.f / dpi;
+                for (auto& s : sliders)
+                    if (sx >= s.r.left - 10 && sx < s.r.right + 10 && sy >= s.r.top && sy < s.r.bottom) {
+                        *s.v = std::clamp(*s.v + (d < 0 ? 5 : -5), s.lo, s.hi);
+                        saveSettings(); widgetsUpdate();
+                        InvalidateRect(h, nullptr, FALSE);
+                        return 0;
+                    }
+            }
             // lista de sub cursor se deruleaza; pagina doar daca nu incape (ecran foarte mic)
             if (!listWheel(p.x * 96.f / dpi, p.y * 96.f / dpi, d)) scrollY[tab] = std::clamp(scrollY[tab] + d, 0.f, maxScroll);
             InvalidateRect(h, nullptr, FALSE);
@@ -1805,7 +2064,7 @@ void mainCreate() {
         if (auto f = (GetDpiForMonitorFn)GetProcAddress(sh, "GetDpiForMonitor")) f(mon, 0, &dx, &dy);
     dpi = (float)dx;
     RECT wa = mi.rcWork;
-    int ww = std::min<int>(int(1440 * dpi / 96), wa.right - wa.left - 40), wh = std::min<int>(int(940 * dpi / 96), wa.bottom - wa.top - 40);
+    int ww = std::min<int>(int(1440 * dpi / 96), wa.right - wa.left - 40), wh = std::min<int>(int(920 * dpi / 96), wa.bottom - wa.top - 40);
     g_main = CreateWindowExW(0, wc.lpszClassName, APP_NAME, WS_OVERLAPPEDWINDOW,
                              wa.left + (wa.right - wa.left - ww) / 2, wa.top + (wa.bottom - wa.top - wh) / 2, ww, wh,
                              nullptr, nullptr, g_inst, nullptr);
