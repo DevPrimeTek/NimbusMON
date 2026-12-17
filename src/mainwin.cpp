@@ -1694,20 +1694,22 @@ float drawSettings(float x, float y, float w, float ah) {
     segBar(cx, yy, tt); yy += RS;
     label(tr(L"Interval de actualizare"), L"", yy);
     note(segBar(cx, yy, iv), tr(L"Interval mai mare = consum și mai mic.")); yy += RS;
-    label(L"NimbusMON", L"", yy);
-    float ex = actBtn(cx, yy, tr(L"Despre"), T::I::info, [] { aboutOpen = true; });
-    g.icon(T::I::pulse, ex + 14, yy, 18, SEG_H, 13, C(T::ok));
+    label(L"NimbusMON", L"", yy);  // Despre e acum in bara ferestrei (butonul „i”)
+    g.icon(T::I::pulse, cx, yy, 18, SEG_H, 13, C(T::ok));
     g.text(F(tr(L"Consumul NimbusMON acum:  RAM %s (privat %s)  ·  CPU %.2f%%"), fmtBytes((double)selfWs).c_str(), fmtBytes((double)selfMem).c_str(), selfCpu),
-           ex + 38, yy, x + w - PAD - ex - 38, SEG_H, T::fsSmall, 600, C(T::ok), TX_WRAP);
+           cx + 24, yy, x + w - PAD - cx - 24, SEG_H, T::fsSmall, 600, C(T::ok), TX_WRAP);
     return y + h;
 }
 
 // ------------------------------------------------------------------ cadru
 void releaseRt();
-void titleButton(float x, float w, wchar_t ic, std::function<void()> fn, bool close = false) {
+wstring titleTip; float titleTipX = 0;  // eticheta butonului din bara ferestrei peste care e mouse-ul
+void titleButton(float x, float w, wchar_t ic, std::function<void()> fn, bool close = false, const wchar_t* tip = nullptr, bool on = false) {
     bool hv = region(x, 0, w, TOP, std::move(fn));
+    if (on && !hv) g.fill(x, 0, w, TOP, C(T::accent, 0.16f));
     if (hv) g.fill(x, 0, w, TOP, close ? C(0xE81123) : C(T::hover, 0.8f));
-    g.icon(ic, x, 0, w, TOP, 10, C(hv && close ? 0xFFFFFF : T::text));
+    if (hv && tip) { titleTip = tip; titleTipX = x + w; }
+    g.icon(ic, x, 0, w, TOP, ic == T::I::info ? 14.f : 10.f, C(hv && close ? 0xFFFFFF : on ? T::brandText : T::text));
 }
 
 void paint() {
@@ -1786,7 +1788,10 @@ void paint() {
     titleButton(bx, bw, T::I::close, [] { PostMessageW(g_main, WM_CLOSE, 0, 0); }, true); bx -= bw;
     titleButton(bx, bw, IsZoomed(g_main) ? T::I::restore : T::I::maximize, [] { ShowWindow(g_main, IsZoomed(g_main) ? SW_RESTORE : SW_MAXIMIZE); }); bx -= bw;
     titleButton(bx, bw, T::I::minimize, [] { ShowWindow(g_main, SW_MINIMIZE); }); bx -= bw + 6;
-    titleButton(bx, bw, T::dark ? T::I::sun : T::I::moon, [] { g_set.theme = T::dark ? TH_LIGHT : TH_DARK; saveSettings(); applyTheme(); });
+    titleButton(bx, bw, T::dark ? T::I::sun : T::I::moon, [] { g_set.theme = T::dark ? TH_LIGHT : TH_DARK; saveSettings(); applyTheme(); }); bx -= bw;
+    // Despre: ca in NimbusCHK, sus-dreapta, langa butonul de tema
+    titleButton(bx, bw, T::I::info, [] { tab = TB_SET; aboutOpen = true; diagOpen = gamesOpen = false; scrollY[TB_SET] = 0; }, false,
+                tr(L"Despre NimbusMON"), tab == TB_SET && aboutOpen);
 
     // antet de pagina: titlu mare (+ stare), sub el o fraza (ca in NimbusCHK)
     float x = sw + 28, cw = W - x - 28;
@@ -1852,6 +1857,13 @@ void paint() {
         g.fill(W - 8, tp, 4, th, C(T::muted, 0.35f), 2);
     }
     rt->PopAxisAlignedClip();
+    if (!titleTip.empty()) {  // eticheta butonului din bara ferestrei, sub el, aliniata la dreapta
+        float tw = g.textW(titleTip, T::fsSmall, 600) + 20, tx = std::min(titleTipX, W - 8.f) - tw;
+        g.fill(tx, TOP + 4, tw, 26, C(T::panel2), 7);
+        g.stroke(tx + .5f, TOP + 4.5f, tw - 1, 25, C(T::border), 7, 1);
+        g.text(titleTip, tx, TOP + 4, tw, 26, T::fsSmall, 600, C(T::text), AL_C);
+        titleTip.clear();
+    }
     if (rt->EndDraw() == D2DERR_RECREATE_TARGET) releaseRt();
     if (scrollY[tab] > maxScroll) { scrollY[tab] = maxScroll; InvalidateRect(g_main, nullptr, FALSE); }
     g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.2
+
+- The About page opens from an "i" button at the top right of the window, next to the theme button (as in NimbusCHK); hovering it shows "About NimbusMON". The About button left Settings.
+
 ## 1.11.1
 
 - Every single choice in the app is now one selector bar (icon and name in each segment, the chosen one filled in green): theme, language (with the flags), widget style, temperature threshold, refresh interval and the 5 min / 24 h / 7 days range of the charts. The separate widgets (CPU, GPU, RAM…) use the same bar with several segments on.
@@ -84,7 +88,6 @@ Candidates for the next versions, most useful first. Nothing here is promised; t
 - Report as text: copy a short summary to the clipboard, ready to paste on a forum or in a chat, besides the HTML file.
 - Export history: save the 24-hour or 7-day charts as a CSV file.
 - Network in the widgets and on the Overview tab: which program uses the network the most right now (as administrator).
-- Signed installer: a free code-signing certificate for open-source projects (for example SignPath Foundation), so Windows SmartScreen stops asking.
 
 Still to check by hand on a real machine (built and tested in an isolated copy, but not used for real yet):
 
