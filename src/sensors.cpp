@@ -898,7 +898,8 @@ void Sensors::loop() {
             lhmNow = readLhm(lhmTmp);
             lhmBackoff = lhmNow ? 1 : 20;
         }
-        bool doProcs = wantProcs.load() && (tick % 2 == 0);
+        // lista proceselor: la 2 s cat o arata un tab; la 10 s si cand memoria e aproape plina (alerta numeste programul)
+        bool doProcs = (wantProcs.load() && tick % 2 == 0) || (L.memPct() >= 88 && tick % 10 == 0);
         if (doProcs) procSampler.sample(procTmp);
         // traficul pe proces: sesiunea ETW porneste cu tabul Procese si se opreste la ~1 minut dupa ce e inchis
         bool wantNet = wantGpuProcs.load() && isAdmin();

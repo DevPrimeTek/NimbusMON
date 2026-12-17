@@ -1800,7 +1800,7 @@ float drawSettings(float x, float y, float w, float ah) {
         tt.push_back({F(L"%d °C", t), 0, -1, g_set.notifyTemp == t, [t] { g_set.notifyTemp = t; saveSettings(); }, g_set.notify});
     SetRow L[2] = {tog(tr(L"Pornește cu Windows"), tr(L"Pornește în tray, doar cu widget-urile (fereastra se deschide la cerere)."), autostartEnabled(),
                        [] { setAutostart(!autostartEnabled()); }),
-                   tog(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, disc aproape plin, disc cu probleme, baterie descărcată."), g_set.notify,
+                   tog(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, memorie plină, disc aproape plin, disc cu probleme, baterie descărcată."), g_set.notify,
                        [] { g_set.notify = !g_set.notify; saveSettings(); })};
     const float rbw = std::max(segBarW(iv), segBarW(tt));  // cele doua bare din dreapta: aceeasi latime, segmente egale
     auto eqBar = [rbw](std::vector<SegItem> it, const wstring& nm, const wstring& hn) {

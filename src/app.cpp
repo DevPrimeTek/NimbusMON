@@ -87,8 +87,10 @@ void updateTray() {
 struct NState { uint64_t since = 0, clearSince = 0; bool sent = false; };
 std::map<wstring, NState> nstate;
 uint64_t lastNotify = 0;
+int notifyTab = -1;  // tabul deschis la clic pe ultima notificare (-1 = cel de acum)
 
-void showNotification(const wstring& title, const wstring& text, bool warning = true) {
+void showNotification(const wstring& title, const wstring& text, bool warning = true, int tab = -1) {
+    notifyTab = tab;
     nid.uFlags = NIF_INFO;
     wcsncpy_s(nid.szInfoTitle, title.c_str(), _TRUNCATE);
     wcsncpy_s(nid.szInfo, text.c_str(), _TRUNCATE);
@@ -100,7 +102,7 @@ void notifyCheck() {
     if (!g_set.notify) return;
     uint64_t now = GetTickCount64();
     if (now - g_sens.startedTick < 30000) return;  // la pornire valorile inca se aseaza
-    struct Act { wstring key; uint64_t hold; wstring title, text; };
+    struct Act { wstring key; uint64_t hold; wstring title, text; int tab = -1; };
     std::vector<Act> act;
     {
         Sensors::Shared s(g_sens);
@@ -119,6 +121,21 @@ void notifyCheck() {
         for (auto& d : g_sens.disks)
             if (d.critWarn > 0) act.push_back({L"smart" + d.model, 0, tr(L"Disc cu probleme"),
                                                F(tr(L"%s raportează o problemă critică (S.M.A.R.T.). Fă o copie de siguranță a datelor."), d.model.c_str())});
+        // memoria: peste 90% timp de 3 minute; numeste programul care foloseste cel mai mult; clic -> tabul CPU & RAM
+        float mp = L.memPct();
+        if (L.memTotal && mp >= 90) {
+            const ProcRow* top = nullptr;
+            for (auto& p : g_sens.procs) {  // doar programe pe care le poti inchide, nu memoria sistemului
+                static const wchar_t* sys[] = {L"Memory Compression", L"System", L"Secure System", L"Registry", L"Idle", L"_Total"};
+                bool skip = false;
+                for (auto* n : sys) if (!_wcsicmp(p.name.c_str(), n)) skip = true;
+                if (!skip && (!top || p.mem > top->mem)) top = &p;
+            }
+            wstring t = top ? F(tr(L"RAM folosit %.0f%% de 3 minute. Cel mai mult: %s (%s). Clic pentru CPU & RAM."), mp, top->name.c_str(),
+                                fmtBytes((double)top->mem).c_str())
+                            : F(tr(L"RAM folosit %.0f%% de 3 minute. Clic pentru CPU & RAM."), mp);
+            act.push_back({L"ram", 180000, tr(L"Memoria e aproape plină"), t, 1});
+        }
         auto& b = L.bat;
         if (b.present && !b.ac && !std::isnan(b.pct) && b.pct <= 10)
             act.push_back({L"bat", 0, tr(L"Baterie descărcată"), F(tr(L"Mai ai %.0f%%. Conectează încărcătorul."), b.pct)});
@@ -131,7 +148,7 @@ void notifyCheck() {
             if (!st.since) st.since = now;
             st.clearSince = 0;
             if (!st.sent && now - st.since >= a->hold && now - lastNotify >= 15000) {
-                showNotification(a->title, a->text);
+                showNotification(a->title, a->text, true, a->tab);
                 st.sent = true; lastNotify = now;
             }
         } else {
@@ -234,7 +251,8 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_APP_TRAY:
             switch (LOWORD(lp)) {
-                case WM_LBUTTONUP: case NIN_SELECT: case NIN_KEYSELECT: case NIN_BALLOONUSERCLICK: showMain(); break;
+                case WM_LBUTTONUP: case NIN_SELECT: case NIN_KEYSELECT: showMain(); break;
+                case NIN_BALLOONUSERCLICK: showMain(notifyTab); notifyTab = -1; break;
                 case WM_RBUTTONUP: case WM_CONTEXTMENU: trayMenu(); break;
             }
             return 0;

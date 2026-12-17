@@ -270,7 +270,7 @@ const Tr TABLE[] = {
 {L"Baterie descărcată", L"Battery low", L"Батарея разряжена"},
 {L"Mai ai %.0f%%. Conectează încărcătorul.", L"%.0f%% left. Plug in the charger.", L"Осталось %.0f%%. Подключите зарядное устройство."},
 {L"Notificări Windows la probleme", L"Windows notifications for problems", L"Уведомления Windows о проблемах"},
-{L"Temperatură mare, disc aproape plin, disc cu probleme, baterie descărcată.", L"High temperature, disk almost full, failing disk, low battery.", L"Высокая температура, почти полный диск, сбой диска, разряженная батарея."},
+{L"Temperatură mare, memorie plină, disc aproape plin, disc cu probleme, baterie descărcată.", L"High temperature, memory full, disk almost full, failing disk, low battery.", L"Высокая температура, память заполнена, почти полный диск, сбой диска, разряженная батарея."},
 {L"Prag temperatură", L"Temperature threshold", L"Порог температуры"},
 {L"Pentru procesor și placa video.", L"For the processor and the graphics card.", L"Для процессора и видеокарты."},
 // ---- ce poti optimiza
@@ -494,6 +494,9 @@ const Tr TABLE[] = {
     {L"Transparență", L"Transparency", L"Прозрачность"},
     {L"Comportament", L"Behavior", L"Поведение"},
     {L"Cât de opace sunt widget-urile.", L"How opaque the widgets are.", L"Насколько непрозрачны виджеты."},
+    {L"Memoria e aproape plină", L"Memory is almost full", L"Память почти заполнена"},
+    {L"RAM folosit %.0f%% de 3 minute. Cel mai mult: %s (%s). Clic pentru CPU & RAM.", L"RAM at %.0f%% for 3 minutes. Using the most: %s (%s). Click for CPU & RAM.", L"ОЗУ занято на %.0f%% уже 3 минуты. Больше всего: %s (%s). Нажмите, чтобы открыть «ЦП и ОЗУ»."},
+    {L"RAM folosit %.0f%% de 3 minute. Clic pentru CPU & RAM.", L"RAM at %.0f%% for 3 minutes. Click for CPU & RAM.", L"ОЗУ занято на %.0f%% уже 3 минуты. Нажмите, чтобы открыть «ЦП и ОЗУ»."},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];
