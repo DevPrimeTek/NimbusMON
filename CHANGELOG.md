@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.1
+
+- Every single choice in the app is now one selector bar (icon and name in each segment, the chosen one filled in green): theme, language (with the flags), widget style, temperature threshold, refresh interval and the 5 min / 24 h / 7 days range of the charts. The separate widgets (CPU, GPU, RAM…) use the same bar with several segments on.
+- One button shape everywhere: 34 px high, icon on the left, the same rounded corners; "Back", "Refresh", About, GitHub, Updates, Report and License all look the same.
+- Settings fit on one screen without scrolling at the default window size. The row with the separate widgets appears only when the "Separate" style is chosen.
+
 ## 1.11.0
 
 - The Administrator button left the page title on every page: it is now at the bottom of the sidebar, above the quick status (a green dot when the app already has administrator rights). The line under the page title uses the full width.
