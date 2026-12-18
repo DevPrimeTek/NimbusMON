@@ -1395,10 +1395,22 @@ float gameCard(float x, float y, float w, const GameSession& s, bool live) {
     struct M { const wchar_t* k; int id; const wchar_t* fmt; float w, c; } ms[] = {
         {L"CPU", GS_CPU, L"%.0f%%", 85, 95}, {L"GPU", GS_GPU, L"%.0f%%", 101, 101}, {tr(L"Temp. CPU"), GS_CPUT, L"%.0f °C", 85, 95},
         {tr(L"Temp. GPU"), GS_GPUT, L"%.0f °C", 80, 87}, {tr(L"Consum GPU"), GS_GPUW, L"%.0f W", 1e9f, 1e9f}, {L"VRAM", GS_VRAM, L"%.0f%%", 90, 97}};
-    float cw = (w - 2 * PAD) / 6, my = y + 52;
+    // latimi diferite: CPU si GPU au valori scurte, consumul are eticheta cea mai lunga
+    static const float wt[7] = {1.0f, 0.82f, 0.82f, 1.02f, 1.02f, 1.32f, 1.0f};  // suma 7
+    float cw = (w - 2 * PAD) / 7, my = y + 52, colX[8] = {x + PAD};
+    for (int i = 0; i < 7; i++) colX[i + 1] = colX[i] + wt[i] * cw;
+    // primul: cadrele pe secunda (media si 1% low; in desfasurare, si cele de acum)
+    {
+        float fx = x + PAD, fn = live ? g_sens.fpsNow : NAN;
+        g.text(std::isnan(fn) ? wstring(L"FPS") : F(tr(L"FPS · acum %.0f"), fn), fx, my, cw - 8, 18, T::fsSmall, 400, C(T::muted));
+        uint32_t fc = std::isnan(s.fpsAvg) ? T::muted : s.fpsAvg < 30 ? T::bad : s.fpsAvg < 50 ? T::warn : T::text;
+        g.text(std::isnan(s.fpsAvg) ? wstring(L"—") : F(L"%.0f", s.fpsAvg), fx, my + 18, cw - 8, 30, T::fsBig - 6, 700, C(fc), 0, FT_DISPLAY);
+        wstring sub = !std::isnan(s.fpsLow) ? F(L"1%% low %.0f", s.fpsLow) : live && !isAdmin() ? wstring(tr(L"ca administrator")) : wstring();
+        g.text(sub, fx, my + 48, cw - 8, 18, T::fsSmall, 400, C(T::muted));
+    }
     for (int i = 0; i < 6; i++) {
-        float mx = x + PAD + i * cw;
-        g.text(wstring(ms[i].k) + L"  ·  max", mx, my, cw - 8, 18, T::fsSmall, 400, C(T::muted));
+        float mx = colX[i + 1], cw = colX[i + 2] - mx;
+        g.text(wstring(ms[i].k) + L" · max", mx, my, cw - 8, 18, T::fsSmall, 400, C(T::muted));
         float a = s.avg[ms[i].id], m = s.mx[ms[i].id];
         g.text(std::isnan(m) ? wstring(L"—") : F(ms[i].fmt, m), mx, my + 18, cw - 8, 30, T::fsBig - 6, 700, level(m, ms[i].w, ms[i].c), 0, FT_DISPLAY);
         g.text(std::isnan(a) ? wstring() : F((wstring(tr(L"medie ")) + ms[i].fmt).c_str(), a), mx, my + 48, cw - 8, 18, T::fsSmall, 400, C(T::muted));

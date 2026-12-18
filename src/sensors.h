@@ -48,6 +48,12 @@ bool netTraceStart();
 void netTraceStop();
 bool netTraceRunning();
 void netTraceTake(std::map<DWORD, std::pair<float, float>>& out);
+// fps.cpp: cadrele pe secunda ale jocului (ETW, doar ca administrator)
+struct FpsSample { DWORD pid = 0; uint32_t frames = 0; double secs = 0; std::vector<float> ft; };  // ft: intervalele dintre cadre, ms
+bool fpsTraceStart();
+void fpsTraceStop();
+bool fpsTraceRunning();
+void fpsTraceTake(DWORD fgPid, FpsSample& out);
 struct GpuProc { DWORD pid; wstring name; float util; wstring engine; };  // procese care folosesc placa video (tabul GPU)
 enum { GPU_ENG_3D, GPU_ENG_COMPUTE, GPU_ENG_VIDEO, GPU_ENG_COPY, GPU_ENG_COUNT };  // parti ale placii video (contoarele "GPU Engine")
 struct LhmRow { wstring hw, group, name, value, mn, mx; };
@@ -97,6 +103,7 @@ struct GameSession {
     std::wstring exe;   // programul aflat cel mai des in prim-plan ("" = necunoscut)
     float avg[GS_N], mx[GS_N];
     int thermalSec = 0, powerSec = 0, knownSec = 0;  // secunde cu frecventa redusa (temperatura / consum) din cele stiute
+    float fpsAvg = NAN, fpsLow = NAN;  // cadre pe secunda: media si "1% low"; NAN = necunoscut (fara administrator sau alt API)
     GameSession() { for (int i = 0; i < GS_N; i++) avg[i] = mx[i] = NAN; }
 };
 
@@ -141,7 +148,9 @@ public:
     GameSession curGame;             // sesiunea in desfasurare (valabila cand gameActive)
     std::atomic<bool> gameActive{false};
     std::wstring gamesPath;          // %APPDATA%\NimbusMON\games.txt
-    bool gameTick(const float* v, bool detailed, unsigned long long throttle, uint64_t nowMs);
+    bool gameTick(const float* v, bool detailed, unsigned long long throttle, uint64_t nowMs, const FpsSample* fps);
+    bool gameHot();  // placa video lucreaza tare: o sesiune e in curs sau poate incepe (atunci se numara cadrele)
+    float fpsNow = NAN;  // cadrele pe secunda ale jocului acum; NAN = nu se numara sau nimic nu afiseaza
     void loadGames();
     void saveGames();
     std::vector<SysEvent> events;  // ultimele 30 de zile, cele mai noi primele

@@ -287,6 +287,7 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 { Sensors::Shared sh(g_sens); if (!g_sens.games.empty()) s = g_sens.games[0]; }
                 if (!s.start) return 0;
                 wstring t = fmtDur((uint64_t)s.dur);
+                if (!std::isnan(s.fpsAvg)) t += F(L"  ·  %.0f FPS", s.fpsAvg) + (std::isnan(s.fpsLow) ? wstring() : F(L" (1%% low %.0f)", s.fpsLow));
                 if (!std::isnan(s.mx[GS_GPUT])) t += F(tr(L"  ·  GPU max %.0f °C"), s.mx[GS_GPUT]);
                 if (!std::isnan(s.mx[GS_CPUT])) t += F(tr(L"  ·  CPU max %.0f °C"), s.mx[GS_CPUT]);
                 if (s.knownSec && s.thermalSec * 20 >= s.knownSec) t += L"\n" + F(tr(L"Placa video și-a redus frecvența din cauza temperaturii %.0f%% din timp."), 100.f * s.thermalSec / s.knownSec);

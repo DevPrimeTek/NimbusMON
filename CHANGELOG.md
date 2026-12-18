@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.18.0
+
+- FPS in gaming sessions: each session now records the average frames per second and the "1% low" (the frame rate of the slowest 1% of frames, where stutters show), next to temperatures and power. The running session shows the FPS right now as well, and the end-of-session notification includes them. While a game runs, the desktop widgets show the live FPS: the Panel in place of the CPU frequency tile, Band with cards on the GPU card, and the separate Graphics card widget in its bottom line. The frames come from the same Windows source PresentMon uses (DirectX 9 to 12 games; Vulkan and OpenGL games depending on the driver), need NimbusMON to run as administrator, and are counted only while the graphics card is busy. Sessions saved by older versions show "—".
+
 ## 1.17.0
 
 - No page scrolls any more, only lists do, down to a window about 680 px high (a laptop at 150% scaling): when there is less room, CPU & RAM hides the three small charts (their values are in the header) and joins the details into one card, GPU hides the History chart and tightens its rows, System puts its information on three columns without the PC drawing, and Overview lets its chart and bottom cards shrink a little. Saved gaming sessions are now a list with their own scrolling. The restarts card no longer lets its summary overlap the "last 30 days" text.
@@ -113,13 +117,12 @@
 
 Candidates for the next versions, most useful first. Nothing here is promised; the order can change. Ideas and requests are welcome as GitHub issues.
 
-- FPS in gaming sessions: average and 1% low frames per second for each session, from the same Windows source PresentMon uses (needs administrator, like the Network column).
 - Export history: save the 24-hour or 7-day charts as a CSV file.
 
 Still to check by hand on a real machine (built and tested in an isolated copy, but not used for real yet):
 
 - "Save report" with the Windows save dialog, and the graphics driver row in the report.
-- A real gaming session and its notification at the end.
+- A real gaming session and its notification at the end, with real FPS counting as administrator (it was tested only with simulated frames).
 - History saved every 10 minutes, and the 5 min / 24 h / 7 days buttons on the charts.
 - CPU temperature on an ASUS laptop: it shows; still to compare with Armoury Crate or G-Helper and check that it rises under load.
 - RAM table columns on the System tab.

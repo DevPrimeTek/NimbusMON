@@ -769,6 +769,7 @@ void Sensors::stop() {
     SetEvent(stopEvt);
     WaitForSingleObject(thread, 3000);
     netTraceStop();
+    fpsTraceStop();
     nvc.stop();
     AcquireSRWLockExclusive(&lk);
     longHist.close();  // inchide minutul in curs
@@ -815,7 +816,9 @@ void Sensors::loop() {
     std::vector<LhmRow> lhmTmp;
     std::vector<ProcRow> procTmp;
     std::map<DWORD, std::pair<float, float>> netTmp;
-    int netIdle = 0, netHold = 0;
+    int netIdle = 0, netHold = 0, fpsIdle = 0;
+    bool fpsFailed = false;
+    FpsSample fpsS;
     std::map<DWORD, wstring> netNames;  // pid -> numele programului (pentru topul retelei)
     bool netFailed = false;  // pornirea sesiunii a esuat o data: nu mai incerca la fiecare secunda
     std::vector<Partition> partTmp;
@@ -941,6 +944,17 @@ void Sensors::loop() {
                 p.netTx = it == netTmp.end() ? 0.f : it->second.second;
             }
         }
+        // cadrele pe secunda: sesiunea ETW merge cat placa video lucreaza tare si se opreste la 30 s dupa
+        bool wantFps = gameHot() && isAdmin();
+        if (wantFps) { fpsIdle = 0; if (!fpsTraceRunning() && !fpsFailed) fpsFailed = !fpsTraceStart(); }
+        else if (fpsTraceRunning() && ++fpsIdle > 30) fpsTraceStop();
+        bool haveFps = fpsTraceRunning();
+        if (haveFps) {
+            DWORD fg = 0;
+            if (HWND fw = GetForegroundWindow()) GetWindowThreadProcessId(fw, &fg);
+            fpsTraceTake(fg, fpsS);
+        }
+        float fpsTmp = haveFps && fpsS.frames && fpsS.secs > 0.2 ? float(fpsS.frames / fpsS.secs) : NAN;
         std::vector<GpuProc> gpTmp;
         bool doGpuProcs = (wantDetail.load() || wantGpuProcs.load()) && kmt.ok;
         float engTmp[GPU_ENG_COUNT];
@@ -961,6 +975,7 @@ void Sensors::loop() {
         if (doProcs) { procs.swap(procTmp); netProcsOk = netTraceRunning(); }
         netTopName = topName;
         netTopRate = topRate;
+        fpsNow = fpsTmp;
         if (doGpuProcs) { gpuProcs.swap(gpTmp); gpuProcsOk = gpuProcSampler.ok; std::copy(engTmp, engTmp + GPU_ENG_COUNT, gpuEng); }
         if (doParts) parts.swap(partTmp);
         const GpuInfo& g = live.gpu;
@@ -970,7 +985,7 @@ void Sensors::loop() {
         for (int i = 0; i < H_COUNT; i++) { hist[i].push(vals[i]); stat[i].add(vals[i]); }
         longHist.add(vals);
         float gv[GS_N] = {live.cpu, g.util, g.temp, live.cpuTemp, g.powerW, vals[H_VRAM], live.memPct()};
-        bool gameEnded = gameTick(gv, g.detailed, g.throttle, GetTickCount64());
+        bool gameEnded = gameTick(gv, g.detailed, g.throttle, GetTickCount64(), haveFps ? &fpsS : nullptr);
         ReleaseSRWLockExclusive(&lk);
         if (gameEnded) {
             { Shared sh(*this); saveGames(); }

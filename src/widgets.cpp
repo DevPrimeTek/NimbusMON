@@ -117,12 +117,18 @@ void drawPanel(float w, float h) {
         {T::I::bolt, T::cPower, tr(L"Consum GPU"), gpuPower(gp, true), T::text},
         {T::I::chip, T::cRam, L"VRAM", gp.ok ? F(L"%.1f / %.0f GB", gp.memUsedMB / 1024, gp.memTotalMB / 1024) : wstring(L"—"), T::cVram},
         {T::I::pulse, T::muted, tr(L"CPU Freq."), Fv(L"%.2f GHz", L.freq / 1000), T::text}};
+    wstring fpsTitle;
+    if (!std::isnan(g_sens.fpsNow)) {  // in timpul unui joc: FPS in locul frecventei procesorului
+        float lo = g_sens.gameActive ? g_sens.curGame.fpsLow : NAN;
+        tl[5] = {T::I::gpu, T::accent, std::isnan(lo) ? L"FPS" : nullptr, F(L"%.0f", g_sens.fpsNow), T::text};
+        if (!std::isnan(lo)) fpsTitle = F(L"FPS · 1%% low %.0f", lo);
+    }
     for (int i = 0; i < 6; i++) {
         float tx = PAD + (i % 2) * (cw + 8), ty = y + (i / 2) * 54;
         tile(tx, ty, cw, 46);
         if (tl[i].ic) g.icon(tl[i].ic, tx + 6, ty, 28, 46, 17, C(tl[i].icc));
         else g.fanIcon(tx + 20, ty + 23, 10, C(tl[i].icc));
-        g.text(tl[i].t, tx + 38, ty + 5, cw - 42, 16, T::fsTiny, 500, C(T::muted));
+        g.text(tl[i].t ? wstring(tl[i].t) : fpsTitle, tx + 38, ty + 5, cw - 42, 16, T::fsTiny, 500, C(T::muted));
         g.text(tl[i].v, tx + 38, ty + 19, cw - 42, 22, 15, 700, C(tl[i].vc), 0, FT_DISPLAY);
     }
     y += 3 * 54;
@@ -226,7 +232,8 @@ void drawBarCards(float w, float h) {
     x += cw + 8;
     // GPU: incarcare + temperatura, consumul ca text mic pe randul titlului
     head(x, T::I::gpu, T::cGpu, L"GPU");
-    g.text(gpuPower(gp, false), x + 90, y + 9, cw - 100, 16, T::fsTiny, 600, C(T::muted), AL_R);
+    if (!std::isnan(g_sens.fpsNow)) g.text(F(L"%.0f FPS", g_sens.fpsNow), x + 90, y + 8, cw - 100, 18, T::fsSmall, 700, C(T::accent), AL_R);
+    else g.text(gpuPower(gp, false), x + 90, y + 9, cw - 100, 16, T::fsTiny, 600, C(T::muted), AL_R);
     load(x, fmtVal(gp.util, VF_PCT), tempTxt(gp.temp), gpuTempC(gp));
     miniChart(x + 56, y + 52, cw - 64, ch - 58, H_GPU, T::cGpu, -1, 0, 100, 60);
     x += cw + 8;
@@ -305,7 +312,8 @@ void drawSeparate(int k, float w, float h) {
             sepHeader(w, T::I::gpu, tr(L"Placă video"), T::cGpu);
             bigVal(fmtVal(gp.util, VF_PCT), T::cGpu);
             right(fmtVal(gp.temp, VF_DEG), levelRgb(gp.temp, 80, 87, T::text),
-                  gp.ok ? gpuPower(gp, false) + F(L" · VRAM %.0f%%", 100 * gp.memUsedMB / gp.memTotalMB) : wstring(L"—"));
+                  !std::isnan(g_sens.fpsNow) ? F(L"%.0f FPS · ", g_sens.fpsNow) + gpuPower(gp, false)
+                  : gp.ok ? gpuPower(gp, false) + F(L" · VRAM %.0f%%", 100 * gp.memUsedMB / gp.memTotalMB) : wstring(L"—"));
             miniChart(PAD, 84, iw, h - 84 - 10, H_GPU, T::cGpu, H_VRAM, T::cVram);
             break;
         case W_RAM:
