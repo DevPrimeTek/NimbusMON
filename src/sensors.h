@@ -55,6 +55,18 @@ bool fpsTraceStart();
 void fpsTraceStop();
 bool fpsTraceRunning();
 void fpsTraceTake(DWORD fgPid, FpsSample& out);
+// netmon.cpp: calitatea conexiunii (ping, pachete pierdute, adaptorul, Wi-Fi)
+struct NetConn {
+    bool ok = false, wifi = false, wifiDenied = false;  // wifiDenied: Windows nu da datele Wi-Fi (locatia e oprita)
+    wstring adapter, ip, gateway, dns, ssid;
+    uint64_t linkBps = 0;
+    int signal = -1, rssi = 0, channel = 0, wifiGen = 0;  // signal 0-100, rssi dBm (0 = necunoscut), wifiGen 4..7
+    float ghz = 0, wifiRxMbps = NAN;
+};
+struct PingStat { float last = NAN, avg = NAN, loss = NAN; int sent = 0; };  // ms; avg si loss pe ultimele 60 de ping-uri
+void netmonStart();
+void netmonStop();
+void netmonTake(NetConn& c, PingStat& inet, PingStat& router);
 struct GpuProc { DWORD pid; wstring name; float util; wstring engine; };  // procese care folosesc placa video (tabul GPU)
 enum { GPU_ENG_3D, GPU_ENG_COMPUTE, GPU_ENG_VIDEO, GPU_ENG_COPY, GPU_ENG_COUNT };  // parti ale placii video (contoarele "GPU Engine")
 struct LhmRow { wstring hw, group, name, value, mn, mx; };
@@ -83,7 +95,8 @@ struct Live {
     float memPct() const { return memTotal ? 100.f * (memTotal - memAvail) / memTotal : 0; }
 };
 
-enum HistId { H_CPU, H_RAM, H_GPU, H_GPUT, H_CPUT, H_GPUW, H_VRAM, H_DR, H_DW, H_RX, H_TX, H_FREQ, H_GMEM, H_DACT, H_COUNT };
+// H_PING / H_PINGGW: ping la internet / router (ms, NAN = fara raspuns); H_LOSS: % pachete pierdute spre internet in ultimul minut
+enum HistId { H_CPU, H_RAM, H_GPU, H_GPUT, H_CPUT, H_GPUW, H_VRAM, H_DR, H_DW, H_RX, H_TX, H_FREQ, H_GMEM, H_DACT, H_PING, H_PINGGW, H_LOSS, H_COUNT };
 
 // restarturi si erori grave din jurnalul Windows (events.cpp)
 enum { EV_CRASH, EV_BSOD, EV_GPU, EV_HW, EV_UPDATE, EV_USER, EV_OTHER };
@@ -191,6 +204,9 @@ public:
     bool sysReady = false, disksReady = false, lhmOk = false;
     uint64_t startedTick = GetTickCount64();
 
+    NetConn conn;                 // adaptorul spre internet
+    PingStat pingNet, pingGw;     // internet, router
+    std::atomic<int> pingTarget{1};  // 0 oprit, 1 1.1.1.1, 2 8.8.8.8, 3 9.9.9.9
     bool netProcsOk = false;  // traficul pe proces e disponibil (sesiunea ETW ruleaza)
     // programul care foloseste cel mai mult reteaua acum (widget-uri); gol sub ~50 KB/s sau fara administrator
     wstring netTopName;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.0
+
+- New Network tab: ping to the internet (1.1.1.1 by default; 8.8.8.8, 9.9.9.9 or off) and to your router once a second, packet loss in the last minute, charts for ping and traffic (5 min, 24 h, 7 days), the adapter, link speed, local IP, router and DNS. Comparing the two pings it says where a problem is: between the PC and the router (Wi-Fi, cable) or at the internet provider. On Wi-Fi it shows the signal, band, channel and Wi-Fi standard when Windows location is allowed (Windows 11 24H2 hides them otherwise; a button opens the setting, and NimbusMON never triggers the location prompt).
+- "System status" warns about an unstable connection, and a Windows notification says when more than 5% of packets are lost. The network widgets show the ping when no program uses much traffic.
+- The 7-day history keeps its data when new measurements are added; the network totals moved from Storage to the Network tab.
+
 ## 1.19.1
 
 - Same words as NimbusCHK (docs/ecosistem.md has the shared glossary and page layout): the Overview card "Status and tips" is now "System status". Romanian texts say "procesor" and "placă video" in sentences (CPU and GPU stay in labels), including the temperature notifications. The Processes tab no longer writes "admin" next to Network: without administrator an info icon explains on hover that traffic per program needs it.

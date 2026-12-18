@@ -82,10 +82,22 @@ bool LongHist::load(const std::wstring& path) {
     if (f == INVALID_HANDLE_VALUE) return false;
     uint32_t hdr[4] = {};
     DWORD r = 0;
-    bool ok = ReadFile(f, hdr, sizeof hdr, &r, nullptr) && r == sizeof hdr && hdr[0] == MAGIC && hdr[1] == VERSION && hdr[2] == H_COUNT && hdr[3] == SLOTS;
+    bool ok = ReadFile(f, hdr, sizeof hdr, &r, nullptr) && r == sizeof hdr && hdr[0] == MAGIC && hdr[1] == VERSION && hdr[2] >= 1 && hdr[2] <= H_COUNT && hdr[3] == SLOTS;
     ok = ok && ReadFile(f, stamp, sizeof stamp, &r, nullptr) && r == sizeof stamp;
-    ok = ok && ReadFile(f, avg, sizeof avg, &r, nullptr) && r == sizeof avg;
-    ok = ok && ReadFile(f, mx, sizeof mx, &r, nullptr) && r == sizeof mx;
+    if (ok && hdr[2] == H_COUNT) {
+        ok = ReadFile(f, avg, sizeof avg, &r, nullptr) && r == sizeof avg;
+        ok = ok && ReadFile(f, mx, sizeof mx, &r, nullptr) && r == sizeof mx;
+    } else if (ok) {  // fisier dintr-o versiune cu mai putine masuratori: se pastreaza, cele noi pornesc goale
+        const uint32_t oc = hdr[2];
+        std::vector<float> tmp((size_t)SLOTS * oc);
+        DWORD want = DWORD(tmp.size() * sizeof(float));
+        for (int pass = 0; pass < 2 && ok; pass++) {
+            ok = ReadFile(f, tmp.data(), want, &r, nullptr) && r == want;
+            float (*dst)[H_COUNT] = pass ? mx : avg;
+            for (int s = 0; ok && s < SLOTS; s++)
+                for (int i = 0; i < H_COUNT; i++) dst[s][i] = (uint32_t)i < oc ? tmp[(size_t)s * oc + i] : NAN;
+        }
+    }
     CloseHandle(f);
     if (!ok) memset(stamp, 0, sizeof stamp);  // fisier vechi sau stricat: se porneste de la zero
     return ok;

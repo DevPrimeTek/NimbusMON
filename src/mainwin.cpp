@@ -59,10 +59,11 @@ bool inChartZone(float x, float y) {
 float clipT = 0, clipB = 1e9f;
 
 // Optimizarea si programele de la pornire s-au mutat in NimbusCHK
-enum Tab { TB_OVERVIEW, TB_CPU, TB_GPU, TB_STOR, TB_SENS, TB_PROC, TB_SYS, TB_SET, TB_COUNT };
+enum Tab { TB_OVERVIEW, TB_CPU, TB_GPU, TB_STOR, TB_NET, TB_SENS, TB_PROC, TB_SYS, TB_SET, TB_COUNT };
 static_assert(TB_SET == TAB_SETTINGS, "TAB_SETTINGS din app.h trebuie sa indice tabul Setari");
-const wchar_t* TABS[TB_COUNT] = {L"Prezentare", L"CPU & RAM", L"GPU", L"Stocare", L"Senzori", L"Procese", L"Sistem", L"Setări"};
-const wchar_t TAB_ICON[TB_COUNT] = {T::I::home, T::I::chip, T::I::gpu, T::I::disk, T::I::thermo, T::I::tasks, T::I::monitor, T::I::gear};
+static_assert(TB_NET == TAB_NET, "TAB_NET din app.h trebuie sa indice tabul Retea");
+const wchar_t* TABS[TB_COUNT] = {L"Prezentare", L"CPU & RAM", L"GPU", L"Stocare", L"Rețea", L"Senzori", L"Procese", L"Sistem", L"Setări"};
+const wchar_t TAB_ICON[TB_COUNT] = {T::I::home, T::I::chip, T::I::gpu, T::I::disk, T::I::wifi, T::I::thermo, T::I::tasks, T::I::monitor, T::I::gear};
 int tab = TB_OVERVIEW;
 float scrollY[TB_COUNT] = {};
 float maxScroll = 0;
@@ -423,7 +424,7 @@ void chartCard(float x, float y, float w, float h, const wchar_t* title, std::in
     int gl = ah < 110 ? 2 : 4;  // grafic mic: mai putine etichete
     for (int i = 0; i <= gl; i++) {
         float v = top * (1 - float(i) / gl);
-        wstring t = vfs ? F(L"%.0f", v) : vf == VF_RATE ? fmtRate(v) : vf == VF_PCT ? F(L"%.0f%%", v) : vf == VF_DEG ? F(L"%.0f°", v) : vf == VF_W ? F(L"%.0f W", v) : F(L"%.0f", v);
+        wstring t = vfs ? F(L"%.0f", v) : vf == VF_RATE ? fmtRate(v) : vf == VF_PCT ? F(L"%.0f%%", v) : vf == VF_DEG ? F(L"%.0f°", v) : vf == VF_W ? F(L"%.0f W", v) : vf == VF_MS ? F(L"%.0f ms", v) : F(L"%.0f", v);
         g.text(t, x + 4, ay + ah * i / gl - 9, 44 + PAD, 18, T::fsTiny, 400, C(T::muted), AL_R);
     }
     g.line(ax, ay + ah, ax + aw, ay + ah, C(T::grid), 1);
@@ -544,7 +545,7 @@ void startFreeRam() {
     if (t) CloseHandle(t); else { delete arg; ramState = 0; }
 }
 
-enum { A_NONE, A_RAM, A_PROC_CPU, A_PROC_GPU, A_SENS, A_GPU, A_STOR, A_SYS };
+enum { A_NONE, A_RAM, A_PROC_CPU, A_PROC_GPU, A_SENS, A_GPU, A_STOR, A_SYS, A_NET };
 // extra: verificari pe care lista de probleme din senzori nu le are (sunt adaugate in cardul din Prezentare)
 struct Chk { int lvl; wchar_t ic; wstring title, detail, advice; int act = A_NONE; DWORD pid = 0; bool extra = false; wstring brief; };
 
@@ -556,6 +557,7 @@ wstring actLabel(int a) {
     case A_GPU: return tr(L"Deschide GPU");
     case A_STOR: return tr(L"Deschide Stocare");
     case A_SYS: return tr(L"Deschide Sistem");
+    case A_NET: return tr(L"Deschide Rețea");
     }
     return L"";
 }
@@ -568,6 +570,7 @@ void runAct(int a, DWORD pid) {
     case A_GPU: tab = TB_GPU; gamesOpen = false; break;
     case A_STOR: tab = TB_STOR; break;
     case A_SYS: tab = TB_SYS; break;
+    case A_NET: tab = TB_NET; break;
     default: return;
     }
     diagOpen = false;
@@ -581,6 +584,7 @@ wstring actShort(int a) {
     case A_GPU: return wstring(tr(TABS[TB_GPU])) + L" ›";
     case A_STOR: return wstring(tr(TABS[TB_STOR])) + L" ›";
     case A_SYS: return wstring(tr(TABS[TB_SYS])) + L" ›";
+    case A_NET: return wstring(tr(TABS[TB_NET])) + L" ›";
     }
     return actLabel(a);
 }
@@ -675,6 +679,24 @@ std::vector<Chk> buildChecks() {
                       lv ? wstring(tr(L"Fă acum o copie de siguranță a datelor importante. Un disc care cedează face PC-ul lent și instabil."))
                          : wstring(tr(L"Discurile sunt sănătoase."))});
         ck.back().act = lv ? A_STOR : A_NONE;
+    }
+    // reteaua: ping si pachete pierdute in ultimul minut; spune unde e problema (intre PC si router sau dupa router)
+    {
+        auto& pn = g_sens.pingNet; auto& pg = g_sens.pingGw; auto& cn = g_sens.conn;
+        if (g_sens.pingTarget.load() && pn.sent >= 30) {
+            bool slow = !std::isnan(pn.avg) && pn.avg >= 150;
+            lv = pn.loss >= 10 ? 2 : pn.loss >= 2 || slow ? 1 : 0;
+            bool home = pg.sent >= 10 && (pg.loss >= std::max(1.f, pn.loss * 0.5f) || (!std::isnan(pg.avg) && pg.avg >= 50));
+            wstring d = F(tr(L"Ping %s, pachete pierdute %.0f%% în ultimul minut"), fmtVal(pn.avg, VF_MS).c_str(), pn.loss);
+            if (cn.wifi && cn.signal >= 0) d += F(tr(L"  ·  semnal Wi-Fi %d%%"), cn.signal);
+            wstring adv = !lv ? wstring(tr(L"Conexiunea la internet e stabilă."))
+                        : home ? wstring(cn.wifi ? tr(L"Problema e între PC și router. Apropie-te de router, ridică-l mai sus sau folosește cablu ori banda de 5 GHz.")
+                                                 : tr(L"Problema e între PC și router: verifică cablul și repornește routerul."))
+                               : wstring(tr(L"Routerul răspunde bine, deci problema e la furnizorul de internet. Repornește routerul; dacă se repetă, anunță furnizorul."));
+            ck.push_back({lv, T::I::wifi, tr(L"Rețea"), d, adv});
+            ck.back().act = lv ? A_NET : A_NONE; ck.back().extra = true;
+            ck.back().brief = pn.loss >= 2 ? F(tr(L"Conexiune instabilă: %.0f%% pachete pierdute"), pn.loss) : F(tr(L"Ping mare: %s"), fmtVal(pn.avg, VF_MS).c_str());
+        }
     }
     // repornire
     lv = L.uptimeSec >= 7 * 86400ull ? 1 : 0;
@@ -1293,8 +1315,163 @@ float drawStorage(float x, float y, float w, float h) {
 
     chartCard(x, y, w, hc, tr(L"Activitate disc"), {H_DR, H_DW}, {T::cRead, T::cWrite}, {tr(L"Citire"), tr(L"Scriere")}, 0, VF_RATE, nullptr, {CU_DISK});
     y += hc + GAP;
-    kvCard(x, y, w, {{tr(L"Disc citit"), fmtBytes(L.diskRTot)}, {tr(L"Disc scris"), fmtBytes(L.diskWTot)},
-                     {tr(L"Descărcat"), fmtBytes((double)L.netRxTot)}, {tr(L"Încărcat"), fmtBytes((double)L.netTxTot)}}, 4, tr(L"Total de la pornire"));
+    kvCard(x, y, w, {{tr(L"Disc citit"), fmtBytes(L.diskRTot)}, {tr(L"Disc scris"), fmtBytes(L.diskWTot)}}, 2, tr(L"Total de la pornire"));
+    return y + hk;
+}
+
+// ------------------------------------------------------------------ Retea
+// Calitatea conexiunii: ping la internet si la router, pachete pierdute, Wi-Fi, traficul si adaptorul folosit.
+// Comparand cele doua ping-uri, pagina spune unde e problema: intre PC si router (Wi-Fi, cablu) sau dupa router (furnizorul).
+wstring linkText(uint64_t bps) {
+    if (!bps) return L"—";
+    if (bps >= 1000000000ull) { double g = bps / 1e9; return std::fabs(g - std::round(g)) < 0.05 ? F(L"%.0f Gbps", g) : F(L"%.1f Gbps", g); }
+    return F(L"%.0f Mbps", bps / 1e6);
+}
+
+float drawNet(float x, float y, float w, float h) {
+    auto& L = g_sens.live; auto& cn = g_sens.conn; auto& pn = g_sens.pingNet; auto& pg = g_sens.pingGw;
+    int tg = g_sens.pingTarget.load();
+    const float h1 = 118, hk = 210;
+    float hc = std::max(150.f, h - h1 - hk - 2 * GAP);
+    float c4 = (w - 3 * GAP) / 4;
+
+    // ---- rand 1: ping internet, ping router, pachete pierdute, Wi-Fi / cablu
+    auto pingCol = [](float v, uint32_t base) { return levelRgb(v, 80, 150, base); };
+    metricCard(x, y, c4, h1, tr(L"Ping internet"), tg ? fmtVal(pn.last, VF_MS) : wstring(tr(L"oprit")), tg ? pingCol(pn.avg, T::text) : T::muted,
+               tg && !std::isnan(pn.avg) ? F(tr(L"medie %s"), fmtVal(pn.avg, VF_MS).c_str()) : wstring(), H_PING, T::accent, 0);
+    metricCard(x + c4 + GAP, y, c4, h1, tr(L"Ping router"), tg && !cn.gateway.empty() ? fmtVal(pg.last, VF_MS) : wstring(L"—"), tg ? pingCol(pg.avg * 3, T::text) : T::muted,
+               tg && !std::isnan(pg.avg) ? F(tr(L"medie %s"), fmtVal(pg.avg, VF_MS).c_str()) : wstring(), H_PINGGW, T::cGpu, 0);
+    {
+        float lv = pn.sent ? pn.loss : NAN;
+        metricCard(x + 2 * (c4 + GAP), y, c4, h1, tr(L"Pachete pierdute"), tg && !std::isnan(lv) ? F(lv > 0 && lv < 10 ? L"%.1f%%" : L"%.0f%%", lv) : wstring(L"—"),
+                   std::isnan(lv) ? T::muted : levelRgb(lv, 2, 10, T::text), tr(L"în ultimul minut"), H_LOSS, T::warn, 0, true);
+    }
+    {
+        float wx = x + 3 * (c4 + GAP);
+        card(wx, y, c4, h1);
+        wstring t = cn.wifi ? wstring(L"Wi-Fi") : cn.ok ? wstring(L"Ethernet") : wstring(tr(L"Fără rețea"));
+        g.text(t, wx + PAD, y + PAD - 2, c4 - 2 * PAD, 20, T::fsBody, 700, C(T::text));
+        bool sig = cn.wifi && cn.signal >= 0;
+        uint32_t sc = sig ? (cn.signal < 30 ? T::bad : cn.signal < 55 ? T::warn : T::ok) : T::text;
+        wstring v = sig ? F(L"%d%%", cn.signal) : cn.ok ? linkText(cn.linkBps) : wstring(L"—");
+        wstring sub;
+        if (sig) {
+            if (cn.rssi) sub = F(L"%d dBm", cn.rssi);
+            if (cn.ghz > 0) sub += (sub.empty() ? L"" : L"  ·  ") + (cn.ghz < 3 ? wstring(L"2,4 GHz") : F(L"%.0f GHz", cn.ghz));
+        } else if (cn.wifiDenied) sub = tr(L"semnal ascuns de Windows");
+        else if (cn.ok) sub = tr(L"legătură prin cablu");
+        g.text(v, wx + PAD, y + h1 - PAD - 50, c4 * 0.6f, 36, T::fsBig, 700, C(sc), 0, FT_DISPLAY);
+        if (!sub.empty()) g.text(sub, wx + PAD, y + h1 - PAD - 18, c4 - 2 * PAD, 18, T::fsSmall, 400, C(cn.wifiDenied && !sig ? T::warn : T::muted));
+        float bx = wx + c4 - PAD - 4 * 9, by = y + PAD + 6, bh = 44;
+        if (cn.wifi) {  // patru bare de semnal
+            int nOn = !sig ? 0 : cn.signal >= 75 ? 4 : cn.signal >= 50 ? 3 : cn.signal >= 25 ? 2 : cn.signal > 0 ? 1 : 0;
+            for (int i = 0; i < 4; i++) {
+                float hh = bh * (i + 1) / 4;
+                g.fill(bx + i * 9, by + bh - hh, 6, hh, i < nOn ? C(sc) : C(T::track), 2);
+            }
+        } else iconBadge(wx + c4 - PAD - 40, y + PAD - 2, 40, cn.ok ? (wchar_t)0xE839 : T::I::warning, cn.ok ? T::accent : T::muted);
+        if (cn.wifiDenied && !sig)
+            tipAdd(wx, y, c4, h1, tr(L"Din Windows 11 24H2, numele rețelei Wi-Fi și semnalul se dau programelor doar dacă e permisă locația pentru aplicațiile desktop."));
+    }
+    y += h1 + GAP;
+
+    // ---- rand 2: ping (internet si router) | trafic
+    float cw2 = (w - GAP) / 2;
+    static const wchar_t* SRV[] = {L"", L"1.1.1.1", L"8.8.8.8", L"9.9.9.9"};
+    chartCard(x, y, cw2, hc, tr(L"Ping"), {H_PING, H_PINGGW}, {T::accent, T::cGpu}, {tr(L"Internet"), tr(L"Router")}, 0, VF_MS);
+    chartCard(x + cw2 + GAP, y, cw2, hc, tr(L"Trafic"), {H_RX, H_TX}, {T::cDown, T::cUp}, {L"↓", L"↑"}, 0, VF_RATE, nullptr, {CU_NET});
+    y += hc + GAP;
+
+    // ---- rand 3: Conexiune (verdict + adaptor) | total de la pornire
+    float kw = std::floor(w * 0.66f), tw = w - kw - GAP;
+    card(x, y, kw, hk);
+    cardTitle(x, y, kw, tr(L"Conexiune"));
+    {   // serverul la care se trimite ping-ul, in dreapta titlului
+        std::vector<SegItem> it;
+        for (int k = 0; k < 4; k++)
+            it.push_back({k ? wstring(SRV[k]) : wstring(tr(L"Oprit")), 0, -1, tg == k, [k] { g_sens.pingTarget = k; saveSettings(); }});
+        float sbw = segBarW(it);
+        wstring lbl = tr(L"Ping la");
+        float lw = g.textW(lbl, T::fsSmall, 500) + 10;
+        float sx = x + kw - PAD + 6 - sbw;
+        if (sx - lw > x + PAD + g.textW(tr(L"Conexiune"), T::fsTitle, 700) + 12) g.text(lbl, sx - lw, y + 8, lw, SEG_H, T::fsSmall, 500, C(T::muted));
+        segBar(sx, y + 8, it);
+        tipAdd(sx, y + 8, sbw, SEG_H, tr(L"O dată pe secundă, un pachet mic spre acest server (Cloudflare, Google sau Quad9) și spre router. Oprit = nu se trimite nimic."));
+    }
+    // verdictul: unde e problema
+    {
+        int lv = 0; wstring vt;
+        bool slow = !std::isnan(pn.avg) && pn.avg >= 150;
+        bool home = pg.sent >= 10 && (pg.loss >= std::max(1.f, pn.loss * 0.5f) || (!std::isnan(pg.avg) && pg.avg >= 50));
+        if (!cn.ok) { lv = 2; vt = tr(L"Nu ești conectat la nicio rețea."); }
+        else if (!tg) { lv = -1; vt = tr(L"Ping-ul e oprit. Alege un server ca să vezi calitatea conexiunii."); }
+        else if (pn.sent < 10) { lv = -1; vt = tr(L"Se măsoară conexiunea…"); }
+        else if (pn.loss >= 2 || slow) {
+            lv = pn.loss >= 10 ? 2 : 1;
+            vt = home ? wstring(cn.wifi ? tr(L"Probleme și până la router: e de la Wi-Fi (semnal, distanță, interferențe) sau de la router.")
+                                        : tr(L"Probleme și până la router: verifică cablul și routerul."))
+                      : wstring(tr(L"Routerul răspunde bine: problema e după el, la furnizorul de internet."));
+        } else vt = pn.loss > 0 ? F(tr(L"Conexiune bună: ping mediu %s, %.1f%% pachete pierdute în ultimul minut."), fmtVal(pn.avg, VF_MS).c_str(), pn.loss)
+                                : F(tr(L"Conexiune bună: ping mediu %s, niciun pachet pierdut în ultimul minut."), fmtVal(pn.avg, VF_MS).c_str());
+        uint32_t c = lv == 2 ? T::bad : lv == 1 ? T::warn : lv == 0 ? T::ok : T::muted;
+        float vy = y + 50;
+        g.icon(lv > 0 ? T::I::warning : lv == 0 ? T::I::checkCircle : T::I::info, x + PAD, vy, 18, 24, 15, C(c));
+        g.text(vt, x + PAD + 26, vy, kw - 2 * PAD - 26, 24, T::fsBody, 600, C(lv >= 0 ? c : T::text));
+    }
+    std::vector<std::pair<wstring, wstring>> kv;
+    if (cn.wifi && !cn.wifiDenied) {
+        kv.push_back({tr(L"Rețea Wi-Fi"), cn.ssid.empty() ? wstring(L"—") : cn.ssid});
+        wstring std_ = cn.wifiGen ? F(L"Wi-Fi %d", cn.wifiGen) : wstring();
+        if (cn.ghz > 0) std_ += (std_.empty() ? L"" : L"  ·  ") + (cn.ghz < 3 ? wstring(L"2,4 GHz") : F(L"%.0f GHz", cn.ghz));
+        kv.push_back({tr(L"Standard"), std_.empty() ? wstring(L"—") : std_});
+        kv.push_back({tr(L"Canal"), cn.channel ? F(L"%d", cn.channel) : wstring(L"—")});
+    }
+    kv.push_back({tr(L"Adaptor"), cn.adapter.empty() ? wstring(L"—") : cn.adapter});
+    kv.push_back({tr(L"Viteza legăturii"), linkText(cn.linkBps)});
+    kv.push_back({tr(L"IP local"), cn.ip.empty() ? wstring(L"—") : cn.ip});
+    kv.push_back({tr(L"Router"), cn.gateway.empty() ? wstring(L"—") : cn.gateway});
+    kv.push_back({L"DNS", cn.dns.empty() ? wstring(L"—") : cn.dns});
+    {
+        float cw = (kw - 2 * PAD) / 3;
+        for (size_t i = 0; i < kv.size(); i++) {
+            float xx = x + PAD + (i % 3) * cw, yy = y + 86 + (i / 3) * 40;
+            g.text(kv[i].first, xx, yy, cw - 10, 17, T::fsSmall, 400, C(T::muted));
+            g.text(kv[i].second, xx, yy + 17, cw - 10, 20, T::fsBody, 600, C(T::text));
+            if (g.textW(kv[i].second, T::fsBody, 600) > cw - 10) tipAdd(xx, yy, cw - 10, 37, kv[i].second);
+        }
+        if (cn.wifiDenied) {  // in locul datelor Wi-Fi lipsa: de unde se pornesc
+            size_t i = kv.size();
+            float xx = x + PAD + (i % 3) * cw, yy = y + 86 + (i / 3) * 40;
+            wstring bt = tr(L"Permite locația");
+            wchar_t bic = btnW(bt, T::I::wifi) <= cw - 10 ? T::I::wifi : 0;  // fara iconita daca textul nu incape altfel
+            float bw = std::min(cw - 10, btnW(bt, bic));
+            button(xx, yy + 3, bw, 32, bt, [] { ShellExecuteW(nullptr, L"open", L"ms-settings:privacy-location", nullptr, nullptr, SW_SHOWNORMAL); }, BT_OUTLINE, true, bic);
+            tipAdd(xx, yy + 3, bw, 32, tr(L"Din Windows 11 24H2, numele rețelei Wi-Fi și semnalul se dau programelor doar dacă e permisă locația pentru aplicațiile desktop."));
+        }
+    }
+    // total de la pornire si cine foloseste reteaua acum
+    float tx = x + kw + GAP;
+    card(tx, y, tw, hk);
+    cardTitle(tx, y, tw, tr(L"Total de la pornire"));
+    {
+        float yy = y + 48;
+        auto row = [&](const wstring& arrow, uint32_t col, const wstring& k, const wstring& v) {
+            g.text(arrow, tx + PAD, yy, 20, 26, T::fsTitle, 700, C(col));
+            g.text(k, tx + PAD + 22, yy, tw - 2 * PAD - 22, 26, T::fsSmall, 400, C(T::muted));
+            g.text(v, tx + PAD, yy, tw - 2 * PAD, 26, T::fsBody, 700, C(T::text), AL_R);
+            yy += 30;
+        };
+        row(L"↓", T::cDown, tr(L"Descărcat"), fmtBytes((double)L.netRxTot));
+        row(L"↑", T::cUp, tr(L"Încărcat"), fmtBytes((double)L.netTxTot));
+        yy += 8;
+        g.line(tx + PAD, yy, tx + tw - PAD, yy, C(T::border), 1);
+        yy += 10;
+        g.text(tr(L"Cel mai mult acum"), tx + PAD, yy, tw - 2 * PAD, 18, T::fsSmall, 400, C(T::muted));
+        yy += 20;
+        wstring who = !g_sens.netTopName.empty() ? g_sens.netTopName + L"  ·  " + fmtRate(g_sens.netTopRate)
+                    : isAdmin() ? wstring(tr(L"nimic important")) : wstring(tr(L"doar ca administrator"));
+        g.text(who, tx + PAD, yy, tw - 2 * PAD, 22, T::fsBody, 600, C(g_sens.netTopName.empty() ? T::muted : T::text));
+    }
     return y + hk;
 }
 
@@ -1603,7 +1780,7 @@ void drawAlerts(float x, float y, float w, float h) {
         FILETIME ft{(DWORD)a.time, (DWORD)(a.time >> 32)}, lf; SYSTEMTIME st;
         FileTimeToLocalFileTime(&ft, &lf); FileTimeToSystemTime(&lf, &st);
         wchar_t ic = a.key == L"ram" ? T::I::ram : a.key == L"bat" ? T::I::battery : a.key == L"cpuT" || a.key == L"gpuT" ? T::I::thermo
-                   : T::I::disk;
+                   : a.key == L"net" ? T::I::wifi : T::I::disk;
         uint32_t col = a.key.rfind(L"smart", 0) == 0 || a.key.rfind(L"dhErr", 0) == 0 ? T::bad : T::warn;
         g.text(F(L"%02d.%02d, %02d:%02d", st.wDay, st.wMonth, st.wHour, st.wMinute), x + PAD, yy, 90, rh, T::fsSmall, 400, C(T::muted));
         g.icon(ic, x + PAD + 92, yy, 20, rh, 13, C(col));
@@ -2029,7 +2206,7 @@ float drawSettings(float x, float y, float w, float ah) {
         tt.push_back({F(L"%d °C", t), 0, -1, g_set.notifyTemp == t, [t] { g_set.notifyTemp = t; saveSettings(); }, g_set.notify});
     SetRow L[3] = {tog(tr(L"Pornește cu Windows"), tr(L"Pornește în tray, doar cu widget-urile (fereastra se deschide la cerere)."), autostartEnabled(),
                        [] { setAutostart(!autostartEnabled()); }),
-                   tog(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, memorie plină, disc aproape plin, disc cu probleme, baterie descărcată."), g_set.notify,
+                   tog(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, memorie plină, disc aproape plin, disc cu probleme, baterie descărcată, conexiune instabilă."), g_set.notify,
                        [] { g_set.notify = !g_set.notify; saveSettings(); }),
                    tog(tr(L"Verifică actualizări zilnic"), tr(L"O dată pe zi întreabă GitHub dacă există o versiune nouă și te anunță printr-o notificare. Nu trimite date despre tine."),
                        g_set.updCheck, [] { g_set.updCheck = !g_set.updCheck; saveSettings(); })};
@@ -2108,18 +2285,26 @@ void paint() {
     g.line(sw, 0, sw, H, C(T::border), 1);
     g.wordmarkFit(26, 41, 180);
     float ty = 104;
+    // pasul dintre taburi: 52 px, mai strans doar daca fereastra e joasa si ar ajunge la butonul Administrator de jos
+    float tstep;
+    {
+        int nq = 2 + (g_sens.live.gpu.ok ? 1 : 0) + (g_sens.live.bat.present ? 1 : 0);
+        float admTop = H - 46 - 28 - 24 * (nq - 1) - 12 - 36;
+        tstep = std::clamp((admTop - 10 - ty) / TB_COUNT, 44.f, 52.f);
+    }
+    const float th = tstep - 6;
     for (int i = 0; i < TB_COUNT; i++) {
         bool sel = i == tab;
-        bool hv = region(14, ty, sw - 28, 46, [i] { tab = i; aboutOpen = false; diagOpen = false; gamesOpen = false; });
+        bool hv = region(14, ty, sw - 28, th, [i] { tab = i; aboutOpen = false; diagOpen = false; gamesOpen = false; });
         if (sel) {
-            g.fill(14, ty, sw - 28, 46, C(T::navSel), 10);
-            g.fill(0, ty + 6, 4, 34, C(T::brand), 2);
-        } else if (hv) g.fill(14, ty, sw - 28, 46, C(T::hover, 0.8f), 10);
-        g.icon(TAB_ICON[i], 26, ty, 26, 46, 17, C(T::text, sel || hv ? 1.f : 0.85f));
+            g.fill(14, ty, sw - 28, th, C(T::navSel), 10);
+            g.fill(0, ty + 6, 4, th - 12, C(T::brand), 2);
+        } else if (hv) g.fill(14, ty, sw - 28, th, C(T::hover, 0.8f), 10);
+        g.icon(TAB_ICON[i], 26, ty, 26, th, 17, C(T::text, sel || hv ? 1.f : 0.85f));
         // textele lungi (ex. RU) trec pe doua randuri
         bool two = g.textW(tr(TABS[i]), T::fsBody + 1.5f, sel ? 600 : 500) > sw - 84;
-        g.text(tr(TABS[i]), 64, ty, sw - 84, 46, two ? T::fsBody : T::fsBody + 1.5f, sel ? 600 : 500, C(T::text, sel || hv ? 1.f : 0.88f), two ? TX_WRAP : 0);
-        ty += 52;
+        g.text(tr(TABS[i]), 64, ty, sw - 84, th, two ? T::fsBody : T::fsBody + 1.5f, sel ? 600 : 500, C(T::text, sel || hv ? 1.f : 0.88f), two ? TX_WRAP : 0);
+        ty += tstep;
     }
     // stare rapida jos in bara laterala (aceleasi fonturi si pozitii ca zona de jos din NimbusCHK)
     {
@@ -2203,6 +2388,7 @@ void paint() {
         static const wchar_t* PH[TB_COUNT] = {
             L"", L"Încărcarea procesorului pe nuclee, frecvența și ce ocupă memoria.",
             L"Viteza, temperatura și consumul plăcii video și ce o limitează.", L"Partițiile, sănătatea discurilor și activitatea lor.",
+            L"Ping-ul, pachetele pierdute, Wi-Fi-ul și traficul conexiunii la internet.",
             L"Toate temperaturile, ventilatoarele și consumurile citite de aplicație.", L"Programele care rulează, cu procesor, placă video, rețea și memorie.",
             L"Componentele PC-ului, modulele RAM, restarturile și erorile.", L"Aspect, widget-uri pe desktop și comportamentul aplicației."};
         phrase = tr(PH[tab]);
@@ -2226,6 +2412,7 @@ void paint() {
         case TB_CPU: end = drawCpu(x, y0, cw, ah); break;
         case TB_GPU: end = gamesOpen ? drawGames(x, y0, cw, ah) : drawGpu(x, y0, cw, ah); break;
         case TB_STOR: end = drawStorage(x, y0, cw, ah); break;
+        case TB_NET: end = drawNet(x, y0, cw, ah); break;
         case TB_SENS: end = drawSensors(x, y0, cw, ah); break;
         case TB_PROC: end = drawProcs(x, y0, cw, ah); break;
         case TB_SYS: end = drawSystem(x, y0, cw, ah); break;
@@ -2288,7 +2475,7 @@ void paint() {
     }
     if (rt->EndDraw() == D2DERR_RECREATE_TARGET) releaseRt();
     if (scrollY[tab] > maxScroll) { scrollY[tab] = maxScroll; InvalidateRect(g_main, nullptr, FALSE); }
-    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC); g_sens.wantNetUi = (tab == TB_OVERVIEW && topNet);
+    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC); g_sens.wantNetUi = ((tab == TB_OVERVIEW && topNet) || tab == TB_NET);
     g_sens.wantDetail = (tab == TB_GPU);
 }
 
@@ -2416,7 +2603,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (i >= 0) {
                 auto fn = hits[i].fn;
                 fn();
-                g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC); g_sens.wantNetUi = (tab == TB_OVERVIEW && topNet);
+                g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC); g_sens.wantNetUi = ((tab == TB_OVERVIEW && topNet) || tab == TB_NET);
                 g_sens.wantDetail = (tab == TB_GPU);
                 if (g_main) InvalidateRect(h, nullptr, FALSE);
             }
@@ -2533,6 +2720,6 @@ void showMain(int t) {
     ShowWindow(g_main, IsIconic(g_main) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(g_main);
     InvalidateRect(g_main, nullptr, FALSE);
-    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC); g_sens.wantNetUi = (tab == TB_OVERVIEW && topNet);
+    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC); g_sens.wantNetUi = ((tab == TB_OVERVIEW && topNet) || tab == TB_NET);
     g_sens.wantDetail = (tab == TB_GPU);
 }

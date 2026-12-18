@@ -45,7 +45,7 @@ De sus în jos:
 ## Bara laterală
 
 - Sus: inscripția programului (marca N rămâne doar ca iconiță de sistem și pe pagina Despre).
-- Jos: două rânduri cu valori live, apoi „vX · NN MB RAM” (versiunea și memoria folosită de program).
+- Jos: două sau trei rânduri cu valori live, apoi „vX · NN MB RAM” (versiunea și memoria folosită de program).
 
 ## Restul
 

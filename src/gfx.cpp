@@ -72,6 +72,7 @@ wstring fmtVal(float v, ValFmt f) {
         case VF_RATE: return fmtRate(v);
         case VF_W: return F(L"%.0f W", v);
         case VF_MHZ: return F(L"%.0f MHz", v);
+        case VF_MS: return v < 1 ? wstring(L"<1 ms") : F(L"%.0f ms", v);
     }
     return L"";
 }

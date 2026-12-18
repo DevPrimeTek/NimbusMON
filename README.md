@@ -105,6 +105,7 @@ Cauți curățare și optimizare pentru Windows? Acestea sunt în **NimbusCHK**,
 - **CPU & RAM:** încărcarea pe fiecare fir de execuție, frecvențe, cache, module de memorie.
 - **GPU (NVIDIA):** încărcare, temperatură, consum față de limită, ventilator, VRAM, frecvențe, stare de energie, PCIe și motivul pentru care frecvența e limitată.
 - **Stocare:** partiții, sănătatea discurilor (S.M.A.R.T./NVMe: viață rămasă, ore de funcționare, date scrise) și activitatea discurilor.
+- **Rețea:** ping la internet și la router, pachete pierdute, semnalul Wi-Fi, traficul și adaptorul folosit; spune dacă problema e Wi-Fi-ul / rețeaua de acasă sau furnizorul de internet.
 - **Senzori:** toți senzorii din LibreHardwareMonitor, dacă rulează (opțional).
 - **Procese:** listă sortabilă, căutare, închiderea unui proces.
 - **Sistem:** detalii despre Windows, componente și BIOS, nuclee și cache, memorie video, module RAM și scurtături spre setările Windows.

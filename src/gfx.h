@@ -18,7 +18,7 @@ inline uint32_t levelRgb(float v, float w, float c, uint32_t normal) {
 
 enum { AL_L = 0, AL_C = 1, AL_R = 2, TX_TOP = 4, TX_WRAP = 8, TX_BOTTOM = 16 };
 enum { FT_TEXT = 0, FT_DISPLAY = 1, FT_ICON = 2 };
-enum ValFmt { VF_PCT, VF_DEG, VF_RATE, VF_W, VF_MHZ };
+enum ValFmt { VF_PCT, VF_DEG, VF_RATE, VF_W, VF_MHZ, VF_MS };
 wstring fmtVal(float v, ValFmt f);
 wstring gbPair0(double used, double total);  // "31.3 / 63.4 GB" (sau TB)
 

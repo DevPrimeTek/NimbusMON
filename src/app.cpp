@@ -168,6 +168,15 @@ void notifyCheck() {
                             : F(tr(L"RAM folosit %.0f%% de 3 minute. Clic pentru CPU & RAM."), mp);
             act.push_back({L"ram", 180000, tr(L"Memoria e aproape plină"), t, 1});
         }
+        // reteaua: pachete pierdute spre internet in ultimul minut; spune si unde e problema (acasa sau la furnizor)
+        auto& pn = g_sens.pingNet; auto& pg = g_sens.pingGw;
+        if (pn.sent >= 60 && pn.loss >= 5) {
+            bool home = pg.sent >= 30 && pg.loss >= std::max(2.f, pn.loss * 0.5f);
+            act.push_back({L"net", 0, tr(L"Conexiune instabilă"),
+                           F(home ? tr(L"%.0f%% din pachete s-au pierdut în ultimul minut, și până la router: e de la Wi-Fi sau rețeaua de acasă.")
+                                  : tr(L"%.0f%% din pachete s-au pierdut în ultimul minut. Routerul răspunde: problema e la furnizorul de internet."), pn.loss),
+                           TAB_NET});
+        }
         auto& b = L.bat;
         if (b.present && !b.ac && !std::isnan(b.pct) && b.pct <= 10)
             act.push_back({L"bat", 0, tr(L"Baterie descărcată"), F(tr(L"Mai ai %.0f%%. Conectează încărcătorul."), b.pct)});
@@ -320,7 +329,7 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             switch (LOWORD(lp)) {
                 case WM_LBUTTONUP: case NIN_SELECT: case NIN_KEYSELECT: showMain(); break;
                 case NIN_BALLOONUSERCLICK:
-                    if (notifyTab == TAB_UPDATE) { if (updInstalled()) showMain(7); else ShellExecuteW(nullptr, L"open", NM_RELEASES_URL, nullptr, nullptr, SW_SHOWNORMAL); }
+                    if (notifyTab == TAB_UPDATE) { if (updInstalled()) showMain(TAB_SETTINGS); else ShellExecuteW(nullptr, L"open", NM_RELEASES_URL, nullptr, nullptr, SW_SHOWNORMAL); }
                     else showMain(notifyTab);
                     notifyTab = -1;
                     break;
@@ -392,6 +401,7 @@ void loadSettings() {
     g_set.updCheck = I(L"updCheck", 1) != 0;
     g_set.updLastH = I(L"updLastH", 0);
     g_set.updSeen = I(L"updSeen", 0);
+    g_sens.pingTarget = std::clamp(I(L"pingTarget", 1), 0, 3);
     int lim = I(L"gpuLimitW", 0);
     if (lim > 0) g_sens.gpuLimitW = (float)lim;
     int wpp = I(L"gpuWPerPct1000", 0);
@@ -422,6 +432,7 @@ void saveSettings() {
     W(L"app", L"updCheck", g_set.updCheck);
     W(L"app", L"updLastH", g_set.updLastH);
     W(L"app", L"updSeen", g_set.updSeen);
+    W(L"app", L"pingTarget", g_sens.pingTarget.load());
     float lim = g_sens.gpuLimitW;
     if (!std::isnan(lim)) W(L"app", L"gpuLimitW", (int)lim);
     float wpp = g_sens.gpuWPerPct;

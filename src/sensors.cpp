@@ -774,11 +774,13 @@ void Sensors::start() {
     stopEvt = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
     SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL);
+    netmonStart();
 }
 void Sensors::stop() {
     if (!thread) return;
     SetEvent(stopEvt);
     WaitForSingleObject(thread, 3000);
+    netmonStop();
     netTraceStop();
     fpsTraceStop();
     nvc.stop();
@@ -977,6 +979,8 @@ void Sensors::loop() {
         if (doGpuProcs) gpuProcSampler.sample(kmt.luid, gpTmp, engTmp);
         bool doParts = tick % 10 == 1;
         if (doParts) readPartitions(partTmp);
+        NetConn connTmp; PingStat pnTmp, pgTmp;
+        netmonTake(connTmp, pnTmp, pgTmp);
 
         AcquireSRWLockExclusive(&lk);
         L.diskRTot = live.diskRTot + L.diskR * dt;
@@ -994,12 +998,14 @@ void Sensors::loop() {
         netTopName = topName;
         netTopRate = topRate;
         fpsNow = fpsTmp;
+        conn = std::move(connTmp); pingNet = pnTmp; pingGw = pgTmp;
         if (doGpuProcs) { gpuProcs.swap(gpTmp); gpuProcsOk = gpuProcSampler.ok; std::copy(engTmp, engTmp + GPU_ENG_COUNT, gpuEng); }
         if (doParts) parts.swap(partTmp);
         const GpuInfo& g = live.gpu;
         float vals[H_COUNT] = {live.cpu, live.memPct(), g.util, g.temp, live.cpuTemp, g.powerW,
                                g.memTotalMB > 0 ? 100 * g.memUsedMB / g.memTotalMB : NAN,
-                               live.diskR, live.diskW, live.netRx, live.netTx, live.freq, g.clockMem, live.diskAct};
+                               live.diskR, live.diskW, live.netRx, live.netTx, live.freq, g.clockMem, live.diskAct,
+                               pingNet.last, pingGw.last, pingNet.sent >= 10 ? pingNet.loss : NAN};
         for (int i = 0; i < H_COUNT; i++) { hist[i].push(vals[i]); stat[i].add(vals[i]); }
         longHist.add(vals);
         float gv[GS_N] = {live.cpu, g.util, g.temp, live.cpuTemp, g.powerW, vals[H_VRAM], live.memPct()};

@@ -78,8 +78,13 @@ wstring gpuPower(const GpuInfo& gp, bool withLimit) {
     return L"—";
 }
 // ------------------------------------------------------------------ panou vertical
-// "program · viteza" pentru widget-uri; gol cand nimic nu trece de prag (sau fara administrator)
-wstring netTopText() { return g_sens.netTopName.empty() ? wstring() : g_sens.netTopName + L" · " + fmtRate(g_sens.netTopRate); }
+// "program · viteza" pentru widget-uri; cand niciun program nu trece de prag (sau fara administrator): ping-ul la internet;
+// gol daca ping-ul e oprit sau inca nu are raspuns
+wstring netTopText() {
+    if (!g_sens.netTopName.empty()) return g_sens.netTopName + L" · " + fmtRate(g_sens.netTopRate);
+    if (g_sens.pingTarget.load() && !std::isnan(g_sens.pingNet.avg)) return F(tr(L"ping %s"), fmtVal(g_sens.pingNet.last, VF_MS).c_str());
+    return wstring();
+}
 // widget-urile arata reteaua: panoul, banda cu carduri si widget-ul separat Retea (banda compacta nu are loc)
 void netWant() {
     int m = g_set.widgetMode;
