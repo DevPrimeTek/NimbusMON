@@ -538,6 +538,8 @@ const Tr TABLE[] = {
     {L"Procesor și memorie", L"Processor and memory", L"Процессор и память"},
     {L"FPS · acum %.0f", L"FPS · now %.0f", L"FPS · сейчас %.0f"},
     {L"ca administrator", L"as administrator", L"от администратора"},
+    {L"Cine a folosit cel mai mult", L"Who used the most", L"Кто использовал больше всего"},
+    {L"Fișiere", L"Files", L"Файлы"},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

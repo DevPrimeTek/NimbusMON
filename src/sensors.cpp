@@ -547,14 +547,21 @@ struct SPI {
     LARGE_INTEGER CreateTime, UserTime, KernelTime;
     UNICODE_STRING ImageName;
     LONG BasePriority;
-    HANDLE UniqueProcessId;
+    HANDLE UniqueProcessId, InheritedFromUniqueProcessId;
+    ULONG HandleCount, SessionId;
+    ULONG_PTR UniqueProcessKey;
+    SIZE_T PeakVirtualSize, VirtualSize;
+    ULONG PageFaultCount;
+    SIZE_T PeakWorkingSetSize, WorkingSetSize, QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage, QuotaPeakNonPagedPoolUsage,
+        QuotaNonPagedPoolUsage, PagefileUsage, PeakPagefileUsage, PrivatePageCount;
+    LARGE_INTEGER ReadOperationCount, WriteOperationCount, OtherOperationCount, ReadTransferCount, WriteTransferCount, OtherTransferCount;
 };
 typedef LONG(NTAPI* NtQSI)(ULONG, PVOID, ULONG, PULONG);
 
 struct ProcSampler {
     NtQSI fn = nullptr;
     std::vector<BYTE> buf;
-    struct Prev { DWORD pid; uint64_t create; uint64_t cpu; };
+    struct Prev { DWORD pid; uint64_t create; uint64_t cpu; uint64_t io; };
     std::vector<Prev> prev;
     uint64_t lastTick = 0;
     int ncpu = 1;
@@ -579,15 +586,18 @@ struct ProcSampler {
             DWORD pid = (DWORD)(ULONG_PTR)s->UniqueProcessId;
             uint64_t cpu = s->UserTime.QuadPart + s->KernelTime.QuadPart;
             uint64_t create = s->CreateTime.QuadPart;
-            float pct = 0;
+            uint64_t io = s->ReadTransferCount.QuadPart + s->WriteTransferCount.QuadPart;
+            float pct = 0, ioRate = 0;
             if (pid && dt > 0) {
                 auto it = std::lower_bound(prev.begin(), prev.end(), pid, [](const Prev& a, DWORD b) { return a.pid < b; });
-                if (it != prev.end() && it->pid == pid && it->create == create)
+                if (it != prev.end() && it->pid == pid && it->create == create) {
                     pct = float((cpu - it->cpu) / dt / ncpu * 100.0);
+                    if (io >= it->io) ioRate = float((io - it->io) / (dt / 1e7));
+                }
             }
-            cur.push_back({pid, create, cpu});
+            cur.push_back({pid, create, cpu, io});
             wstring name = pid == 0 ? L"Inactiv sistem" : s->ImageName.Buffer ? wstring(s->ImageName.Buffer, s->ImageName.Length / 2) : L"System";
-            if (pid) out.push_back({pid, name, std::min(pct, 100.f), (uint64_t)s->WorkingSetPrivateSize.QuadPart, s->NumberOfThreads});
+            if (pid) { out.push_back({pid, name, std::min(pct, 100.f), (uint64_t)s->WorkingSetPrivateSize.QuadPart, s->NumberOfThreads}); out.back().io = ioRate; }
             if (!s->NextEntryOffset) break;
             p += s->NextEntryOffset;
         }
@@ -760,6 +770,7 @@ void readPartitions(std::vector<Partition>& out) {
 // =================================================================== bucla
 void Sensors::start() {
     if (!histPath.empty()) longHist.load(histPath);
+    if (!culPath.empty()) culprits.load(culPath);
     stopEvt = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
     SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL);
@@ -774,6 +785,8 @@ void Sensors::stop() {
     AcquireSRWLockExclusive(&lk);
     longHist.close();  // inchide minutul in curs
     longHist.save(histPath);
+    culprits.close();
+    culprits.save(culPath);
     ReleaseSRWLockExclusive(&lk);
 }
 
@@ -814,7 +827,7 @@ void Sensors::loop() {
     uint64_t t0 = GetTickCount64();
     int tick = 0;
     std::vector<LhmRow> lhmTmp;
-    std::vector<ProcRow> procTmp;
+    std::vector<ProcRow> procTmp, culTmp;
     std::map<DWORD, std::pair<float, float>> netTmp;
     int netIdle = 0, netHold = 0, fpsIdle = 0;
     bool fpsFailed = false;
@@ -905,6 +918,9 @@ void Sensors::loop() {
         // lista proceselor: la 2 s cat o arata un tab; la 10 s si cand memoria e aproape plina (alerta numeste programul)
         bool doProcs = (wantProcs.load() && tick % 2 == 0) || (L.memPct() >= 88 && tick % 10 == 0);
         if (doProcs) procSampler.sample(procTmp);
+        // vinovatul varfului: lista proceselor cel putin o data la ~5 s, chiar daca niciun tab nu o arata
+        bool culProcs = doProcs || tick % 5 == 0;
+        if (culProcs && !doProcs) procSampler.sample(culTmp);
         // traficul pe proces: sesiunea ETW porneste cu tabul Procese si se opreste la ~1 minut dupa ce e inchis
         bool wantNet = (wantGpuProcs.load() || wantNetW.load() || wantNetUi.load()) && isAdmin();
         if (wantNet) { netIdle = 0; if (!netTraceRunning() && !netFailed) netFailed = !netTraceStart(); }
@@ -972,6 +988,8 @@ void Sensors::loop() {
         else if (!std::isnan(L.asusTemp)) { L.cpuTemp = L.asusTemp; L.tempSrc = 3; }
         else if (!std::isnan(L.acpiTemp)) { L.cpuTemp = L.acpiTemp; L.tempSrc = 1; }
         live = std::move(L);
+        if (culProcs) culprits.addProcs(doProcs ? procTmp : culTmp);
+        if (netTraceRunning()) culprits.addNet(netTmp);
         if (doProcs) { procs.swap(procTmp); netProcsOk = netTraceRunning(); }
         netTopName = topName;
         netTopRate = topRate;
@@ -995,6 +1013,7 @@ void Sensors::loop() {
         if (notify) PostMessageW(notify, WM_APP_TICK, 0, 0);
         // istoricul lung pe disc, la 10 minute (interfata doar citeste, deci ajunge lock-ul partajat)
         if (tick % 600 == 599 && longHist.dirty) { Shared sh(*this); longHist.save(histPath); }
+        if (tick % 600 == 599 && culprits.dirty) { Shared sh(*this); culprits.save(culPath); }
 
         // date lente (o data la pornire si la cerere / la 5 minute)
         if (slowReq.exchange(false) || tick % 300 == 0) {

@@ -48,6 +48,14 @@ int tipAt(float x, float y) {
     return -1;
 }
 float mx = -1, my = -1;
+// graficele: zonele lor (mouse-ul deasupra redeseneaza la fiecare miscare) si cardul cu valorile de sub mouse
+std::vector<D2D1_RECT_F> chartZones;
+bool overChart = false;
+struct ChartTip { bool on = false; float x = 0, y = 0; wstring head; std::vector<std::pair<wstring, uint32_t>> rows; size_t nVals = 0; } chartTip;
+bool inChartZone(float x, float y) {
+    for (auto& r : chartZones) if (x >= r.left && x <= r.right && y >= r.top && y < r.bottom) return true;
+    return false;
+}
 float clipT = 0, clipB = 1e9f;
 
 // Optimizarea si programele de la pornire s-au mutat in NimbusCHK
@@ -322,9 +330,65 @@ bool listWheel(float x, float y, float d) {
     return false;
 }
 
+// mouse-ul pe grafic: linie verticala, punctele seriilor si un card cu ora, valorile si "vinovatii" din acel interval
+// (programul care a folosit cel mai mult procesorul, memoria, discul, reteaua; vezi culprits.cpp)
+void chartHover(float ax, float ay, float aw, float ah, float top, const Ring* const* rs, const uint32_t* cs, const wchar_t* const* ls, int n,
+                ValFmt vf, const ValFmt* vfs, std::initializer_list<int> culs) {
+    float t = std::max(ay, clipT), b = std::min(ay + ah, clipB);
+    if (b <= t || !n) return;
+    chartZones.push_back(D2D1::RectF(ax, t, ax + aw, b));
+    if (mx < ax || mx > ax + aw || my < t || my >= b) return;
+    const int N = Ring::N;
+    int p = std::clamp(int(std::lround((mx - ax) / aw * (N - 1))), 0, N - 1);
+    float px = ax + aw * p / (N - 1);
+    g.line(px, ay, px, ay + ah, C(T::muted, 0.7f), 1);
+    ChartTip ct;
+    ct.on = true;
+    for (int i = 0; i < n; i++) {
+        const Ring& r = *rs[i];
+        int idx = p - (N - r.count);
+        float v = idx >= 0 && idx < r.count ? r.at(idx) : NAN;
+        if (!std::isnan(v) && top > 0) g.circle(px, ay + ah * (1 - std::min(v, top) / top), 4, C(cs[i]));
+        ct.rows.push_back({wstring(ls[i]) + L"  " + fmtVal(v, vfs ? vfs[i] : vf), cs[i]});
+    }
+    ct.nVals = ct.rows.size();
+    // intervalul de sub mouse, in minute de la 1.1.1970
+    __time64_t now = _time64(nullptr);
+    uint32_t from, to;
+    tm a{}, z{};
+    if (histRange == 0) {  // o valoare pe secunda
+        __time64_t ts = now - (N - 1 - p) * (g_sens.intervalMs.load() / 1000);
+        from = uint32_t(ts / 60); to = from + 1;
+        _localtime64_s(&a, &ts);
+        ct.head = F(L"%02d:%02d:%02d", a.tm_hour, a.tm_min, a.tm_sec);
+    } else {
+        uint32_t minutes = histRange == 1 ? 24 * 60 : 7 * 24 * 60, nowMin = uint32_t(now / 60), start = nowMin - minutes + 1;
+        from = start + uint32_t((int64_t)p * minutes / N); to = start + uint32_t((int64_t)(p + 1) * minutes / N);
+        if (to <= from) to = from + 1;
+        __time64_t s1 = __time64_t(from) * 60, s2 = __time64_t(to) * 60;
+        _localtime64_s(&a, &s1); _localtime64_s(&z, &s2);
+        ct.head = F(L"%02d.%02d, %02d:%02d – %02d:%02d", a.tm_mday, a.tm_mon + 1, a.tm_hour, a.tm_min, z.tm_hour, z.tm_min);
+    }
+    bool first = true;
+    for (int k : culs) {
+        wstring nm; float v; uint32_t m;
+        if (!g_sens.culprits.best(k, from, to, nm, v, m)) continue;
+        static const float MINV[CU_N] = {1, 1048576, 1048576, 10240};  // sub atat nu e un vinovat
+        if (v < MINV[k]) continue;
+        if (first) { ct.rows.push_back({tr(L"Cine a folosit cel mai mult"), 0}); first = false; }
+        const wchar_t* kn = k == CU_CPU ? L"CPU" : k == CU_RAM ? L"RAM" : k == CU_DISK ? tr(L"Fișiere") : tr(L"Rețea");  // citiri+scrieri ale programului, si din cache: nu doar discul fizic
+        wstring val = k == CU_CPU ? F(v < 10 ? L"%.1f%%" : L"%.0f%%", v) : k == CU_RAM ? fmtBytes(v) : fmtRate(v);
+        wstring r = wstring(kn) + L": " + nm + L"  ·  " + val;
+        if (to - from > 1) { __time64_t ms = __time64_t(m) * 60; tm mt{}; _localtime64_s(&mt, &ms); r += F(L"  ·  %02d:%02d", mt.tm_hour, mt.tm_min); }
+        ct.rows.push_back({r, 1});
+    }
+    ct.x = px; ct.y = my;
+    chartTip = std::move(ct);
+}
+
 void chartCard(float x, float y, float w, float h, const wchar_t* title, std::initializer_list<int> ids,
                std::initializer_list<uint32_t> cols, std::initializer_list<const wchar_t*> labels, float ymax, ValFmt vf,
-               const ValFmt* vfs = nullptr) {
+               const ValFmt* vfs = nullptr, std::initializer_list<int> culs = {}) {
     card(x, y, w, h);
     if (!visible(y, h)) return;
     float tw0 = std::min(w * 0.4f, g.textW(title, T::fsTitle, 700) + 4);
@@ -363,6 +427,7 @@ void chartCard(float x, float y, float w, float h, const wchar_t* title, std::in
         g.text(t, x + 4, ay + ah * i / gl - 9, 44 + PAD, 18, T::fsTiny, 400, C(T::muted), AL_R);
     }
     g.line(ax, ay + ah, ax + aw, ay + ah, C(T::grid), 1);
+    chartHover(ax, ay, aw, ah, top, rs, cs, ls, n, vf, vfs, culs);
     // capetele axei de timp
     const wchar_t* from = histRange == 0 ? L"−5 min" : histRange == 1 ? L"−24 h" : tr(L"−7 zile");
     g.text(from, ax, ay + ah + 1, 120, 16, T::fsTiny, 400, C(T::muted));
@@ -715,7 +780,7 @@ float drawOverview(float x, float y, float w, float h) {
     }
     y += h2 + GAP;
 
-    chartCard(x, y, w, hc, tr(L"Încărcare"), {H_CPU, H_GPU, H_RAM}, {T::cCpu, T::cGpu, T::cRam}, {L"CPU", L"GPU", L"RAM"}, 100, VF_PCT);
+    chartCard(x, y, w, hc, tr(L"Încărcare"), {H_CPU, H_GPU, H_RAM}, {T::cCpu, T::cGpu, T::cRam}, {L"CPU", L"GPU", L"RAM"}, 100, VF_PCT, nullptr, {CU_CPU, CU_RAM, CU_DISK, CU_NET});
     y += hc + GAP;
 
     // statistici sesiune / alerte / top procese
@@ -724,16 +789,29 @@ float drawOverview(float x, float y, float w, float h) {
     const struct { const wchar_t* n; int id; ValFmt f; } rows[] = {
         {L"CPU", H_CPU, VF_PCT}, {L"RAM", H_RAM, VF_PCT}, {tr(L"Temp. CPU"), H_CPUT, VF_DEG}, {L"GPU", H_GPU, VF_PCT},
         {tr(L"Temp. GPU"), H_GPUT, VF_DEG}, {tr(L"Consum GPU"), H_GPUW, VF_W}, {L"VRAM", H_VRAM, VF_PCT}};
-    float cw = (c3 - 2 * PAD - 92) / 4, yy = y + 42;
+    // coloanele se potrivesc continutului: eticheta cat cea mai lunga, "acum" cu unitatea (cat valoarea cea mai lata),
+    // min / medie / max doar cifre (unitatea e deja in "acum"), impartite egal in ce ramane
+    float lw = 0, aw = g.textW(tr(L"acum"), T::fsTiny, 600);
+    for (auto& rw : rows) {
+        lw = std::max(lw, g.textW(rw.n, T::fsSmall, 500));
+        aw = std::max(aw, g.textW(fmtVal(g_sens.hist[rw.id].last(), rw.f), T::fsSmall, 700));
+    }
+    lw += 10; aw += 8;
+    float cw = (c3 - 2 * PAD - lw - aw) / 3, yy = y + 42;
     float srh = std::min(30.f, (h4 - 42 - 22 - 10) / 7);
+    auto colX = [&](int i) { return i == 0 ? x + PAD + lw : x + PAD + lw + aw + (i - 1) * cw; };
+    auto colW = [&](int i) { return i == 0 ? aw : cw; };
     const wchar_t* hd[] = {tr(L"acum"), tr(L"min"), tr(L"medie"), tr(L"max")};
-    for (int i = 0; i < 4; i++) g.text(hd[i], x + PAD + 92 + i * cw, yy, cw, 20, T::fsTiny, 600, C(T::muted), AL_R);
+    for (int i = 0; i < 4; i++) g.text(hd[i], colX(i), yy, colW(i), 20, T::fsTiny, 600, C(T::muted), AL_R);
     yy += 22;
     for (auto& rw : rows) {
         auto& st = g_sens.stat[rw.id];
-        g.text(rw.n, x + PAD, yy, 92, srh, T::fsSmall, 500, C(T::text));
+        g.text(rw.n, x + PAD, yy, lw, srh, T::fsSmall, 500, C(T::text));
         float v[4] = {g_sens.hist[rw.id].last(), st.n ? st.mn : NAN, st.avg(), st.n ? st.mx : NAN};
-        for (int i = 0; i < 4; i++) g.text(fmtVal(v[i], rw.f), x + PAD + 92 + i * cw, yy, cw, srh, T::fsSmall, i == 0 ? 700 : 400, C(i == 0 ? T::text : T::muted), AL_R);
+        for (int i = 0; i < 4; i++) {
+            wstring s = i == 0 || std::isnan(v[i]) ? fmtVal(v[i], rw.f) : F(L"%.0f", v[i]);
+            g.text(s, colX(i), yy, colW(i), srh, T::fsSmall, i == 0 ? 700 : 400, C(i == 0 ? T::text : T::muted), AL_R);
+        }
         yy += srh;
     }
 
@@ -1213,7 +1291,7 @@ float drawStorage(float x, float y, float w, float h) {
     listEnd(LS_DISKS, ly, lh, yy - y0);
     y += hd + GAP;
 
-    chartCard(x, y, w, hc, tr(L"Activitate disc"), {H_DR, H_DW}, {T::cRead, T::cWrite}, {tr(L"Citire"), tr(L"Scriere")}, 0, VF_RATE);
+    chartCard(x, y, w, hc, tr(L"Activitate disc"), {H_DR, H_DW}, {T::cRead, T::cWrite}, {tr(L"Citire"), tr(L"Scriere")}, 0, VF_RATE, nullptr, {CU_DISK});
     y += hc + GAP;
     kvCard(x, y, w, {{tr(L"Disc citit"), fmtBytes(L.diskRTot)}, {tr(L"Disc scris"), fmtBytes(L.diskWTot)},
                      {tr(L"Descărcat"), fmtBytes((double)L.netRxTot)}, {tr(L"Încărcat"), fmtBytes((double)L.netTxTot)}}, 4, tr(L"Total de la pornire"));
@@ -2010,6 +2088,8 @@ void paint() {
     hits.clear();
     sliders.clear();
     tipZones.clear();
+    chartZones.clear();
+    chartTip = ChartTip();
     clipT = 0; clipB = 1e9f;
     rt->BeginDraw();
     rt->Clear(C(T::bg));
@@ -2166,6 +2246,34 @@ void paint() {
         g.stroke(tx + .5f, ty + .5f, tw - 1, th - 1, C(T::border), 8, 1);
         g.text(z.t, tx + 10, ty + 8, tw - 20, th - 16, T::fsSmall, 400, C(T::text), TX_WRAP | TX_TOP);
     }
+    if (chartTip.on) {  // cardul de sub mouse de pe grafic: ora, valorile seriilor, apoi vinovatii
+        auto& ct = chartTip;
+        float tw = g.textW(ct.head, T::fsSmall, 700);
+        for (size_t i = 0; i < ct.rows.size(); i++) tw = std::max(tw, g.textW(ct.rows[i].first, T::fsSmall, i < ct.nVals ? 600 : 400) + (i < ct.nVals ? 16 : 0));
+        tw = std::min(tw + 24, 460.f);
+        float th = 12 + 20 + ct.rows.size() * 19.f + (ct.rows.size() > ct.nVals ? 8 : 0) + 8;
+        float tx = ct.x + 14, ty = ct.y + 14;
+        if (tx + tw > W - 8) tx = ct.x - 14 - tw;
+        if (ty + th > H - 8) ty = H - 8 - th;
+        g.fill(tx + 1, ty + 3, tw, th, C(0x000000, T::dark ? 0.35f : 0.12f), 9);
+        g.fill(tx, ty, tw, th, C(T::panel2), 8);
+        g.stroke(tx + .5f, ty + .5f, tw - 1, th - 1, C(T::border), 8, 1);
+        float yy = ty + 10;
+        g.text(ct.head, tx + 12, yy, tw - 24, 20, T::fsSmall, 700, C(T::text));
+        yy += 22;
+        for (size_t i = 0; i < ct.rows.size(); i++) {
+            auto& [s, c] = ct.rows[i];
+            if (i < ct.nVals) {
+                g.circle(tx + 16, yy + 9.5f, 4, C(c));
+                g.text(s, tx + 28, yy, tw - 40, 19, T::fsSmall, 600, C(T::text));
+            } else if (c == 0) {  // titlul vinovatilor, cu o linie deasupra
+                yy += 8;
+                g.line(tx + 12, yy - 4, tx + tw - 12, yy - 4, C(T::grid), 1);
+                g.text(s, tx + 12, yy, tw - 24, 19, T::fsTiny, 600, C(T::muted));
+            } else g.text(s, tx + 12, yy, tw - 24, 19, T::fsSmall, 400, C(T::text));
+            yy += 19;
+        }
+    }
     if (!titleTip.empty()) {  // eticheta butonului din bara ferestrei, sub el, aliniata la dreapta
         float tw = g.textW(titleTip, T::fsSmall, 600) + 20, tx = std::min(titleTipX, W - 8.f) - tw;
         g.fill(tx, TOP + 4, tw, 26, C(T::panel2), 7);
@@ -2271,6 +2379,8 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             TrackMouseEvent(&t);
             int hh = hitAt(mx, my);
             if (hh != hoverHit) { hoverHit = hh; InvalidateRect(h, nullptr, FALSE); }
+            bool oc = inChartZone(mx, my);
+            if (oc || overChart) { overChart = oc; InvalidateRect(h, nullptr, FALSE); }
             int tz = tipAt(mx, my);
             if (tz != tipZone) {
                 bool was = tipShown && !tipSuppressed;
@@ -2288,7 +2398,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             }
             break;
         case WM_MOUSELEAVE:
-            mx = my = -1; hoverHit = -1; tipZone = -1; tipShown = false; KillTimer(h, TIP_TIMER);
+            mx = my = -1; hoverHit = -1; tipZone = -1; tipShown = false; overChart = false; KillTimer(h, TIP_TIMER);
             InvalidateRect(h, nullptr, FALSE);
             return 0;
         case WM_SETCURSOR:

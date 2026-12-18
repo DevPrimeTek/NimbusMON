@@ -1,6 +1,7 @@
 #pragma once
 #include "common.h"
 #include <map>
+#include <unordered_map>
 
 struct GpuInfo {
     bool ok = false, detailed = false, powerEst = false;  // powerEst = W estimati din procentul driverului  // detailed = date NVML (doar cat e deschisa fereastra principala)
@@ -41,7 +42,7 @@ void diskHistUpdate();  // la fiecare actualizare, pe firul interfetei
 void diskHistFlush();   // la iesire
 std::wstring diskTrend(const DiskHealth& d);  // "Urmarit din ... · viata ramasa ... · erori ..." sau ""
 
-struct ProcRow { DWORD pid; wstring name; float cpu; uint64_t mem; DWORD threads; float netRx = NAN, netTx = NAN; };  // net*: octeti/s, NAN = necunoscut
+struct ProcRow { DWORD pid; wstring name; float cpu; uint64_t mem; DWORD threads; float netRx = NAN, netTx = NAN; float io = 0; };  // net*: octeti/s, NAN = necunoscut; io: citiri+scrieri, octeti/s
 
 // netprocs.cpp: trafic de retea pe proces (ETW, doar ca administrator)
 bool netTraceStart();
@@ -129,9 +130,40 @@ private:
     void flush();
 };
 
+// "Vinovatul varfului" (culprits.cpp): programul de varf pe fiecare minut, 7 zile
+enum { CU_CPU, CU_RAM, CU_DISK, CU_NET, CU_N };
+struct Culprits {
+    static const int SLOTS = 7 * 24 * 60;
+    static const uint16_t NONE = 0xFFFF;
+    struct Slot { uint32_t stamp; uint16_t name[CU_N]; float val[CU_N]; };  // val: % CPU, octeti RAM, octeti/s disc si retea
+    Culprits();
+    void addProcs(const std::vector<ProcRow>& rows);
+    void addNet(const std::map<DWORD, std::pair<float, float>>& rates);
+    // cel mai mare vinovat de tipul kind in minutele [from, to); false = nimic stiut
+    bool best(int kind, uint32_t from, uint32_t to, wstring& name, float& val, uint32_t& minute) const;
+    void close() { flush(); }
+    bool load(const wstring& path);
+    bool save(const wstring& path);
+    bool dirty = false;
+private:
+    std::vector<Slot> slots;
+    std::vector<wstring> names;
+    std::unordered_map<wstring, uint16_t> index;
+    uint32_t curMin = 0;
+    int procSamples = 0, netSamples = 0;
+    std::unordered_map<wstring, double> acc[CU_N];
+    std::unordered_map<DWORD, wstring> pidName;
+    uint16_t nameId(const wstring& n);
+    void roll();
+    void flush();
+    void compact();
+};
+
 class Sensors {
 public:
     LongHist longHist;
+    Culprits culprits;
+    std::wstring culPath;  // %APPDATA%\NimbusMON\culprits.bin
     std::wstring histPath;  // %APPDATA%\NimbusMON\history.bin (setat de aplicatie inainte de start)
     SRWLOCK lk = SRWLOCK_INIT;
     Live live;

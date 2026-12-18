@@ -504,6 +504,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
     if (!iniPath.empty()) {
         wstring dir = iniPath.substr(0, iniPath.rfind(L'\\'));
         g_sens.histPath = dir + L"\\history.bin";
+        g_sens.culPath = dir + L"\\culprits.bin";
         g_sens.gamesPath = dir + L"\\games.txt";
         alertsPath = dir + L"\\alerts.txt";
         loadAlerts();

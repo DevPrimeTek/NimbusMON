@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.19.0
+
+- Who caused a peak: hold the mouse over the Load chart (Overview) or the Disk activity chart (Storage), on 5 min, 24 h or 7 days, and a card shows the time, the values at that point and the program that used the most CPU, memory, files (reads and writes, including from the cache) and network then, with the minute it happened. NimbusMON reads the process list every 5 seconds (one Windows call) and keeps, for each minute of the last 7 days, the top program of each kind in culprits.bin (about 0.3 MB) next to the history. Network needs administrator, as before.
+- Overview, "Session statistics": the columns fit their content, so the GPU power row no longer runs together ("276… 262 W276 W300 W"). The label column is as wide as the longest label, "now" keeps the unit, and min / average / max show only the numbers.
+
 ## 1.18.1
 
 - The top left corner of the sidebar shows the NimbusMON wordmark (Nimbus in the text colour, MON and the curved line in turquoise) instead of the "N" mark, aligned with the menu icons. The Panel widget's header keeps only the wordmark too. The "N" mark stays as the system icon (program, taskbar, installer, tray, notifications) and on the About page.
@@ -127,6 +132,7 @@ Still to check by hand on a real machine (built and tested in an isolated copy, 
 
 - "Save report" with the Windows save dialog, and the graphics driver row in the report.
 - A real gaming session and its notification at the end, with real FPS counting as administrator (it was tested only with simulated frames).
+- The network program in the chart card, as administrator (tested without administrator: CPU, memory and files).
 - History saved every 10 minutes, and the 5 min / 24 h / 7 days buttons on the charts.
 - CPU temperature on an ASUS laptop: it shows; still to compare with Armoury Crate or G-Helper and check that it rises under load.
 - RAM table columns on the System tab.
