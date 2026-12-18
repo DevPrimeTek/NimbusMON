@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.19.1
+
+- Same words as NimbusCHK (docs/ecosistem.md has the shared glossary and page layout): the Overview card "Status and tips" is now "System status". Romanian texts say "procesor" and "placă video" in sentences (CPU and GPU stay in labels), including the temperature notifications. The Processes tab no longer writes "admin" next to Network: without administrator an info icon explains on hover that traffic per program needs it.
+
 ## 1.19.0
 
 - Who caused a peak: hold the mouse over the Load chart (Overview) or the Disk activity chart (Storage), on 5 min, 24 h or 7 days, and a card shows the time, the values at that point and the program that used the most CPU, memory, files (reads and writes, including from the cache) and network then, with the minute it happened. NimbusMON reads the process list every 5 seconds (one Windows call) and keeps, for each minute of the last 7 days, the top program of each kind in culprits.bin (about 0.3 MB) next to the history. Network needs administrator, as before.

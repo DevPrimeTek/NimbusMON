@@ -505,7 +505,7 @@ void updAction(int us) {
 }
 
 // ------------------------------------------------------------------ verificari si sfaturi
-// Folosite de cardul "Stare și sfaturi" din Prezentare si de pagina "Ce poți optimiza".
+// Folosite de cardul "Starea sistemului" din Prezentare si de pagina "Ce poți optimiza".
 // Fiecare sfat are, cand se poate face ceva, un buton care chiar face acel lucru.
 bool diagOpen = false;
 bool gamesOpen = false;
@@ -817,11 +817,11 @@ float drawOverview(float x, float y, float w, float h) {
 
     float ax = x + c3 + GAP;
     card(ax, y, c3, h4);
-    cardTitle(ax, y, c3, tr(L"Stare și sfaturi"));
+    cardTitle(ax, y, c3, tr(L"Starea sistemului"));
     {   // lista completa, in dreapta titlului
         wstring t = tr(L"Detalii") + wstring(L" ›");
         float lw = g.textW(t, T::fsSmall, 600) + 24;
-        if (g.textW(tr(L"Stare și sfaturi"), T::fsTitle, 700) + lw + 8 > c3 - 2 * PAD) { t = L"›"; lw = 30; }  // card ingust: doar sageata
+        if (g.textW(tr(L"Starea sistemului"), T::fsTitle, 700) + lw + 8 > c3 - 2 * PAD) { t = L"›"; lw = 30; }  // card ingust: doar sageata
         button(ax + c3 - PAD + 6 - lw, y + 10, lw, 28, t, [] { diagOpen = true; }, BT_GHOST);
     }
     struct Tip { int lvl; wstring msg; int act; DWORD pid; };
@@ -842,7 +842,7 @@ float drawOverview(float x, float y, float w, float h) {
     g.icon(nBad || nWarn ? T::I::warning : T::I::checkCircle, ax + PAD, yy, 18, 24, 15, C(stc));
     g.text(hs, ax + PAD + 26, yy, c3 - 2 * PAD - 26, 24, T::fsBody, 700, C(stc));
     yy += 32;
-    if (L.tempSrc < 2) tips.push_back({0, tr(L"Temperatura reală a CPU"), A_SENS, 0});
+    if (L.tempSrc < 2) tips.push_back({0, tr(L"Temperatura reală a procesorului"), A_SENS, 0});
     const float rh = 38, bottom = y + h4 - 10;
     for (size_t i = 0; i < tips.size(); i++) {
         auto& r = tips[i];
@@ -1305,7 +1305,7 @@ float drawSensors(float x, float y, float w, float h) {
         card(x, y, w, ih);
         iconBadge(x + PAD, y + PAD, 40, T::I::thermo, T::accent);
         g.text(tr(L"Senzori completi (opțional)"), x + PAD + 54, y + PAD, w, 40, T::fsTitle, 700, C(T::text));
-        g.text(wstring(tr(L"Windows nu oferă temperatura reală a nucleelor CPU, turațiile ventilatoarelor și tensiunile fără un driver dedicat. ")) + tr(L"Instalează gratuit LibreHardwareMonitor (librehardwaremonitor.org), pornește-l ca Administrator și activează ") + tr(L"Options → Remote Web Server (port 8085). NimbusMON îl detectează automat și afișează aici toți senzorii."),
+        g.text(wstring(tr(L"Windows nu oferă temperatura reală a nucleelor procesorului, turațiile ventilatoarelor și tensiunile fără un driver dedicat. ")) + tr(L"Instalează gratuit LibreHardwareMonitor (librehardwaremonitor.org), pornește-l ca Administrator și activează ") + tr(L"Options → Remote Web Server (port 8085). NimbusMON îl detectează automat și afișează aici toți senzorii."),
                x + PAD, y + 66, w - 2 * PAD, ih - 72, T::fsBody, 400, C(T::muted), TX_TOP | TX_WRAP);
         y += ih + GAP;
     }
@@ -1419,7 +1419,7 @@ float drawProcs(float x, float y, float w, float h) {
     float iw = w - 2 * PAD - 8;
     float cx[] = {0, 0.10f, 0.43f, 0.53f, 0.63f, 0.79f, 0.92f}, cwid[] = {0.09f, 0.32f, 0.09f, 0.09f, 0.15f, 0.12f, 0.08f};
     bool netOk = g_sens.netProcsOk;
-    wstring netHd = netOk ? wstring(tr(L"Rețea")) : tr(L"Rețea") + wstring(L" · ") + tr(L"admin");
+    wstring netHd = tr(L"Rețea");
     const wchar_t* hd[] = {L"PID", tr(L"Nume"), L"CPU", L"GPU", netHd.c_str(), tr(L"Memorie privată"), tr(L"Fire")};
     for (int i = 0; i < 7; i++) {
         wstring t = hd[i];
@@ -1427,6 +1427,11 @@ float drawProcs(float x, float y, float w, float h) {
         float hx = x + PAD + cx[i] * iw;
         bool hv = region(hx, y + 8, cwid[i] * iw, 32, [i] { if (procSort == i) procDesc = !procDesc; else { procSort = i; procDesc = i >= 2; } });
         g.text(t, hx, y + 8, cwid[i] * iw, 32, T::fsSmall, 700, C(hv || procSort == i ? T::text : T::muted), i == 1 ? AL_L : AL_R);
+        if (i == 4 && !netOk) {  // fara administrator: iconita langa "Retea", explicatia la mouse (nu incape in antet in RU)
+            float tw = g.textW(t, T::fsSmall, 700);
+            g.icon(T::I::info, hx + cwid[i] * iw - tw - 20, y + 8, 16, 32, 12, C(T::warn));
+            tipAdd(hx, y + 8, cwid[i] * iw, 32, tr(L"Traficul pe program se vede doar când NimbusMON rulează ca administrator."));
+        }
     }
     float ly = y + 44, lh = th - 44 - 8;
     float yy = listBegin(LS_PROC, x, ly, w, lh), y0 = yy;
@@ -1858,7 +1863,7 @@ float drawAbout(float x, float y, float w, float) {
            x + PAD, y + 46, w - 2 * PAD - 200, 54, T::fsSmall, 400, C(T::text), TX_WRAP | TX_TOP);
     actBtn(x + w - PAD - btnW(tr(L"Licența"), T::I::info), y + 44, tr(L"Licența"), T::I::info,
            [] { openShell(L"" NM_URL "/blob/main/LICENSE.md"); });
-    g.text(tr(L"Copyright © 2026 DevPrimeTek by Stefan Barbu. Senzori suplimentari opționali prin LibreHardwareMonitor; date GPU prin NVIDIA NVML."),
+    g.text(tr(L"Copyright © 2026 DevPrimeTek by Stefan Barbu. Senzori suplimentari opționali prin LibreHardwareMonitor; date despre placa video prin NVIDIA NVML."),
            x + PAD, y + h - PAD - 18, w - 2 * PAD, 18, T::fsTiny, 400, C(T::muted));
     return y + h;
 }

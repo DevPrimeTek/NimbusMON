@@ -141,9 +141,9 @@ void notifyCheck() {
         auto& L = g_sens.live;
         float thr = (float)g_set.notifyTemp;
         if (L.tempSrc && !std::isnan(L.cpuTemp) && L.cpuTemp >= thr)
-            act.push_back({L"cpuT", 10000, tr(L"Procesorul e fierbinte"), F(tr(L"CPU la %.0f °C (pragul tău: %d °C). Verifică ce rulează și dacă ventilatoarele merg."), L.cpuTemp, g_set.notifyTemp)});
+            act.push_back({L"cpuT", 10000, tr(L"Procesorul e fierbinte"), F(tr(L"Procesorul are %.0f °C (pragul tău: %d °C). Verifică ce rulează și dacă ventilatoarele merg."), L.cpuTemp, g_set.notifyTemp)});
         if (L.gpu.ok && !std::isnan(L.gpu.temp) && L.gpu.temp >= thr)
-            act.push_back({L"gpuT", 10000, tr(L"Placa video e fierbinte"), F(tr(L"GPU la %.0f °C (pragul tău: %d °C). Verifică aerisirea și ventilatoarele."), L.gpu.temp, g_set.notifyTemp)});
+            act.push_back({L"gpuT", 10000, tr(L"Placa video e fierbinte"), F(tr(L"Placa video are %.0f °C (pragul tău: %d °C). Verifică aerisirea și ventilatoarele."), L.gpu.temp, g_set.notifyTemp)});
         for (auto& p : g_sens.parts) {
             if (!p.total) continue;
             float pct = 100.f * (p.total - p.free) / p.total;

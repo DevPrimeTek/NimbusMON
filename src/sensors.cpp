@@ -1054,8 +1054,8 @@ void Sensors::issueList(std::vector<Issue>& out) {
         // racire/consum a laptopului, nu o problema. Alerta apare doar cand placa e si fierbinte; limitarea
         // hardware (0x40, 0x08) ramane avertisment.
         bool hot = !std::isnan(g.temp) && g.temp >= 80;
-        if ((g.throttle & 0x20) && hot) out.push_back({g.temp >= 87 ? 2 : 1, IK_GPU, tr(L"GPU-ul își reduce frecvența (limitare termică/hardware)")});
-        else if (g.throttle & (0x40 | 0x08)) out.push_back({hot ? 2 : 1, IK_GPU, tr(L"GPU-ul își reduce frecvența (limitare termică/hardware)")});
+        if ((g.throttle & 0x20) && hot) out.push_back({g.temp >= 87 ? 2 : 1, IK_GPU, tr(L"Placa video își reduce frecvența (limitare termică/hardware)")});
+        else if (g.throttle & (0x40 | 0x08)) out.push_back({hot ? 2 : 1, IK_GPU, tr(L"Placa video își reduce frecvența (limitare termică/hardware)")});
     }
     float rp = live.memPct();
     add(rp, 85, 95, IK_RAM, F(tr(L"RAM folosită %.0f%%"), rp));
