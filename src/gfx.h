@@ -57,6 +57,7 @@ struct Gfx {
     void logo(float x, float y, float s, uint32_t nCol, bool gap = false, uint32_t gapCol = 0);
     float wordmark(float x, float y, float h, float size);  // inscriptia NimbusMON (vectoriala); intoarce latimea
     static float wordmarkW(float size);                     // latimea ei, fara desenare
+    float wordmarkFit(float x, float cy, float w);          // inscriptia cu latimea w, centrata vertical pe cy; intoarce inaltimea
     static constexpr float WORDMARK_SCALE = 1.15f;          // inaltimea inscriptiei (cu linia curbata) fata de marimea fontului
     // ilustratii vectoriale
     void chipArt(float x, float y, float s);

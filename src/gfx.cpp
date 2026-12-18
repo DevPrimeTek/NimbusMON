@@ -258,6 +258,11 @@ float Gfx::wordmark(float x, float y, float h, float size) {
     return wordmarkDraw(rt, WM_NIMBUSMON, x, y + (h - wh) / 2, wh, C(T::text), C(WM_COLOR_MON), wh >= 18);
 }
 float Gfx::wordmarkW(float size) { return wordmarkWidth(WM_NIMBUSMON, size * WORDMARK_SCALE); }
+float Gfx::wordmarkFit(float x, float cy, float w) {
+    float h = w / wordmarkWidth(WM_NIMBUSMON, 1);
+    wordmarkDraw(rt, WM_NIMBUSMON, x, cy - h / 2, h, C(T::text), C(WM_COLOR_MON), h >= 18);
+    return h;
+}
 
 // ------------------------------------------------------------------ ilustratii (plate)
 void Gfx::chipArt(float x, float y, float s) {

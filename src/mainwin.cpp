@@ -2015,12 +2015,13 @@ void paint() {
     rt->Clear(C(T::bg));
     Sensors::Shared lock(g_sens);
 
-    // bara laterala, pe toata inaltimea, cu iconita sus (aceeasi pozitie si marime ca in NimbusCHK);
-    // numele apare doar in titlul de bun venit si in Despre
+    // bara laterala, pe toata inaltimea, cu inscriptia NimbusMON sus (aceeasi pozitie si marime ca in NimbusCHK):
+    // de la x=26, aliniata cu iconitele din meniu, lata de 180 px, centrata pe banda unde era iconita (y 20-62).
+    // Marca N ramane doar in Despre si in sistem (.ico, zona de notificare).
     float sw = T::sidebarW;
     g.fill(0, 0, sw, H, C(T::sidebar));
     g.line(sw, 0, sw, H, C(T::border), 1);
-    g.logo(20, 20, 42, T::dark ? 0xFFFFFF : T::text, true, T::sidebar);
+    g.wordmarkFit(26, 41, 180);
     float ty = 104;
     for (int i = 0; i < TB_COUNT; i++) {
         bool sel = i == tab;

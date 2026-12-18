@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.18.1
+
+- The top left corner of the sidebar shows the NimbusMON wordmark (Nimbus in the text colour, MON and the curved line in turquoise) instead of the "N" mark, aligned with the menu icons. The Panel widget's header keeps only the wordmark too. The "N" mark stays as the system icon (program, taskbar, installer, tray, notifications) and on the About page.
+
 ## 1.18.0
 
 - FPS in gaming sessions: each session now records the average frames per second and the "1% low" (the frame rate of the slowest 1% of frames, where stutters show), next to temperatures and power. The running session shows the FPS right now as well, and the end-of-session notification includes them. While a game runs, the desktop widgets show the live FPS: the Panel in place of the CPU frequency tile, Band with cards on the GPU card, and the separate Graphics card widget in its bottom line. The frames come from the same Windows source PresentMon uses (DirectX 9 to 12 games; Vulkan and OpenGL games depending on the driver), need NimbusMON to run as administrator, and are counted only while the graphics card is busy. Sessions saved by older versions show "—".
