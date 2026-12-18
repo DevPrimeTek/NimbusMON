@@ -118,7 +118,8 @@ void alertRecord(const wstring& key, const wstring& title, const wstring& text) 
     saveAlerts();
     if (g_main) InvalidateRect(g_main, nullptr, FALSE);
 }
-int notifyTab = -1;  // tabul deschis la clic pe ultima notificare (-1 = cel de acum)
+int notifyTab = -1;  // tabul deschis la clic pe ultima notificare (-1 = cel de acum, TAB_UPDATE = pagina de descarcare)
+const int TAB_UPDATE = -2;
 
 void showNotification(const wstring& title, const wstring& text, bool warning = true, int tab = -1) {
     notifyTab = tab;
@@ -263,6 +264,16 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (++n % 2 == 0) updateTray();
             notifyCheck();
             diskHistUpdate();
+            {  // actualizari: la un minut dupa pornire, apoi o data la 24 de ore; o incercare esuata se reia peste o ora
+                static uint64_t lastTry = 0;
+                uint64_t now = GetTickCount64();
+                int hNow = (int)(time(nullptr) / 3600);
+                if (g_set.updCheck && g_updState != UPD_CHECKING && now - g_sens.startedTick > 60000 && (!lastTry || now - lastTry >= 3600000) &&
+                    hNow - g_set.updLastH >= 24) {
+                    lastTry = now;
+                    updStart(false);
+                }
+            }
             // scurtatura ocupata (de alt program sau de instanta care tocmai se inchide): reincearca la ~5 s
             if (g_set.hotkey && !hotkeyOk && n % 5 == 0) hotkeyApply();
             return 0;
@@ -282,10 +293,36 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 showNotification(s.exe.empty() ? wstring(tr(L"Sesiune de joc încheiată")) : F(tr(L"Sesiune de joc încheiată: %s"), s.exe.c_str()), t, false);
             }
             return 0;
+        case WM_APP_UPDDL:  // instalatorul a pornit: el inchide aplicatia; altfel ramane butonul catre pagina de descarcare
+            g_updState = wp ? UPD_INSTALLING : UPD_DLFAIL;
+            if (g_main) InvalidateRect(g_main, nullptr, FALSE);
+            return 0;
+        case WM_APP_UPD: {
+            if (g_updState == UPD_DOWNLOADING || g_updState == UPD_INSTALLING) return 0;
+            int ver = (int)wp;
+            if (!ver) g_updState = UPD_ERROR;
+            else {
+                g_updVer = ver;
+                g_updState = ver > UPD_CUR ? UPD_NEWER : UPD_LATEST;
+                g_set.updLastH = (int)(time(nullptr) / 3600);
+                if (ver > UPD_CUR && ver != g_set.updSeen && !lp) {  // o singura notificare pentru fiecare versiune noua
+                    g_set.updSeen = ver;
+                    showNotification(F(tr(L"NimbusMON %s e disponibil"), updVerText(ver).c_str()),
+                                     F(tr(L"Ai versiunea %s. Clic, apoi „Actualizează” în Setări."), NM_VERSION_W), false, TAB_UPDATE);
+                }
+                saveSettings();
+            }
+            if (g_main) InvalidateRect(g_main, nullptr, FALSE);
+            return 0;
+        }
         case WM_APP_TRAY:
             switch (LOWORD(lp)) {
                 case WM_LBUTTONUP: case NIN_SELECT: case NIN_KEYSELECT: showMain(); break;
-                case NIN_BALLOONUSERCLICK: showMain(notifyTab); notifyTab = -1; break;
+                case NIN_BALLOONUSERCLICK:
+                    if (notifyTab == TAB_UPDATE) { if (updInstalled()) showMain(7); else ShellExecuteW(nullptr, L"open", NM_RELEASES_URL, nullptr, nullptr, SW_SHOWNORMAL); }
+                    else showMain(notifyTab);
+                    notifyTab = -1;
+                    break;
                 case WM_RBUTTONUP: case WM_CONTEXTMENU: trayMenu(); break;
             }
             return 0;
@@ -351,6 +388,9 @@ void loadSettings() {
     g_set.interval = std::clamp(I(L"interval", 1000), 500, 10000);
     g_set.notify = I(L"notify", 1) != 0;
     g_set.notifyTemp = std::clamp(I(L"notifyTemp", 90), 70, 100);
+    g_set.updCheck = I(L"updCheck", 1) != 0;
+    g_set.updLastH = I(L"updLastH", 0);
+    g_set.updSeen = I(L"updSeen", 0);
     int lim = I(L"gpuLimitW", 0);
     if (lim > 0) g_sens.gpuLimitW = (float)lim;
     int wpp = I(L"gpuWPerPct1000", 0);
@@ -378,6 +418,9 @@ void saveSettings() {
     W(L"app", L"interval", g_set.interval);
     W(L"app", L"notify", g_set.notify);
     W(L"app", L"notifyTemp", g_set.notifyTemp);
+    W(L"app", L"updCheck", g_set.updCheck);
+    W(L"app", L"updLastH", g_set.updLastH);
+    W(L"app", L"updSeen", g_set.updSeen);
     float lim = g_sens.gpuLimitW;
     if (!std::isnan(lim)) W(L"app", L"gpuLimitW", (int)lim);
     float wpp = g_sens.gpuWPerPct;
@@ -464,6 +507,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
         alertsPath = dir + L"\\alerts.txt";
         loadAlerts();
         diskHistInit(dir + L"\\diskhealth.txt");
+        updCleanup();
         g_sens.loadGames();
     }
     g_sens.start();

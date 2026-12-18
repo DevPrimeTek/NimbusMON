@@ -2,6 +2,7 @@
 //
 //   NimbusMON-Setup.exe                 instaleaza / actualizeaza (cu dialog)
 //   NimbusMON-Setup.exe /quiet          instaleaza fara intrebari
+//   NimbusMON-Setup.exe /quiet /relaunch  la fel, apoi porneste aplicatia (actualizarea din aplicatie)
 //   uninstall.exe /uninstall [/quiet]   dezinstaleaza (apelat din Setari Windows > Aplicatii)
 //
 // Aplicatia (NimbusMON.exe) si licenta sunt incorporate ca resurse. Instalarea scrie doar in:
@@ -186,6 +187,7 @@ void info(const wstring& title, const wstring& main, const wstring& content, boo
 }
 
 // ------------------------------------------------------------------ instalare
+bool g_relaunch = false;  // /relaunch: porneste aplicatia dupa instalare
 int install(bool quiet) {
     wstring dir = installDir(), exe = dir + L"\\NimbusMON.exe";
     wstring title = Fmt(T(S_TITLE), NM_VERSION_W);
@@ -231,6 +233,7 @@ int install(bool quiet) {
     { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); DeleteFileW((wstring(t) + L"NimbusMON-uninstall.exe").c_str()); }
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
 
+    if (g_relaunch) ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, dir.c_str(), SW_SHOWNORMAL);
     if (quiet) return 0;
     TASKDIALOG_BUTTON btn[] = {{BTN_OPEN, T(S_OPEN)}};
     TASKDIALOGCONFIG c{sizeof c};
@@ -295,6 +298,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR cmd, int) {
     if (auto f = (SetCtx)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetProcessDpiAwarenessContext")) f((HANDLE)-4);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     bool quiet = wcsstr(cmd, L"/quiet") || wcsstr(cmd, L"/S");
+    g_relaunch = wcsstr(cmd, L"/relaunch") != nullptr;
     int rc;
     if (wcsstr(cmd, L"/uninstall")) rc = uninstall(quiet);
     else rc = install(quiet);

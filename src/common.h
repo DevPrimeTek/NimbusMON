@@ -26,6 +26,8 @@ using std::wstring;
 #define WM_APP_LOG  (WM_APP + 2)
 #define WM_APP_TRAY (WM_APP + 3)
 #define WM_APP_SHOW (WM_APP + 4)
+#define WM_APP_UPD  (WM_APP + 10)  // rezultatul verificarii de actualizari (update.cpp)
+#define WM_APP_UPDDL (WM_APP + 11)  // descarcarea actualizarii s-a terminat (wParam = 1 daca instalatorul a pornit)
 
 // ------------------------------------------------------------------ istoric
 struct Ring {

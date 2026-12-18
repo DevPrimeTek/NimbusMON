@@ -516,6 +516,21 @@ const Tr TABLE[] = {
     {L"erori %lld → %lld", L"errors %lld → %lld", L"ошибки %lld → %lld"},
     {L"rezervă %d%% → %d%%", L"spare %d%% → %d%%", L"резерв %d%% → %d%%"},
     {L"temp. max %.0f °C (7 zile)", L"max temp %.0f °C (7 days)", L"макс. темп. %.0f °C (7 дней)"},
+    {L"NimbusMON %s e disponibil", L"NimbusMON %s is available", L"Доступен NimbusMON %s"},
+    {L"Ai versiunea %s. Clic, apoi „Actualizează” în Setări.", L"You have version %s. Click, then \"Update\" in Settings.", L"У вас версия %s. Нажмите, затем «Обновить» в настройках."},
+    {L"Verifică actualizări zilnic", L"Check for updates daily", L"Проверять обновления ежедневно"},
+    {L"O dată pe zi întreabă GitHub dacă există o versiune nouă și te anunță printr-o notificare. Nu trimite date despre tine.", L"Once a day, asks GitHub whether a new version exists and tells you with a notification. Sends no data about you.", L"Раз в день спрашивает GitHub, есть ли новая версия, и сообщает уведомлением. Не отправляет данных о вас."},
+    {L"Se verifică…", L"Checking…", L"Проверка…"},
+    {L"Ai ultima versiune", L"You're up to date", L"У вас последняя версия"},
+    {L"Descarcă %s", L"Download %s", L"Скачать %s"},
+    {L"Nu s-a putut verifica", L"Couldn't check", L"Не удалось проверить"},
+    {L"Verifică acum", L"Check now", L"Проверить"},
+    {L"Versiunea %s", L"Version %s", L"Версия %s"},
+    {L"Caută acum o versiune nouă pe GitHub.", L"Looks for a new version on GitHub now.", L"Ищет новую версию на GitHub прямо сейчас."},
+    {L"Actualizează la %s", L"Update to %s", L"Обновить до %s"},
+    {L"Se descarcă… %d%%", L"Downloading… %d%%", L"Загрузка… %d%%"},
+    {L"Se instalează…", L"Installing…", L"Установка…"},
+    {L"N-a reușit, deschide pagina", L"Failed, open the page", L"Не удалось, открыть страницу"},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

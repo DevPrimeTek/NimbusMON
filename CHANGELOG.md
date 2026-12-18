@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.0
+
+- Updates from inside the app: once a day (a minute after start, then every 24 hours) NimbusMON asks GitHub which version is the latest, with a single HTTPS request that carries no data about you. When a newer one exists, a notification says so, once per version. In Settings > Application, "Version x.y.z" has a button: "Check now", then "Update to x.y.z", which downloads the installer from the GitHub release, checks its SHA-256 against the SHA256SUMS.txt published with it, and runs it; the installer closes NimbusMON, replaces it and starts it again. The portable version opens the download page instead. The daily check can be turned off ("Check for updates daily"). The About page uses the same button.
+- Installer: new `/relaunch` option (with `/quiet`) that starts NimbusMON after installing.
+
 ## 1.14.0
 
 - Disk health over time: once a day NimbusMON remembers each disk's life left, spare area, read errors, highest temperature, hours and data written (the last 120 days, in diskhealth.txt next to the settings). It warns, once per change, with a notification that also goes to the alert history, when there are new read errors, when life left drops below 50%, 25% or 10%, when the spare area drops by 10 points, and when a disk runs at least 8 °C hotter than its usual daily maximum. On the Storage tab, hovering a disk shows how it changed since tracking started; the report has the same line under each disk.
@@ -97,9 +102,7 @@
 
 Candidates for the next versions, most useful first. Nothing here is promised; the order can change. Ideas and requests are welcome as GitHub issues.
 
-- Update check: once a day, ask GitHub whether a newer version exists and show a quiet notification with a link (today the "Check for updates" button only opens the page). Can be turned off.
 - FPS in gaming sessions: average and 1% low frames per second for each session, from the same Windows source PresentMon uses (needs administrator, like the Network column).
-- Report as text: copy a short summary to the clipboard, ready to paste on a forum or in a chat, besides the HTML file.
 - Export history: save the 24-hour or 7-day charts as a CSV file.
 - Network in the widgets and on the Overview tab: which program uses the network the most right now (as administrator).
 

@@ -405,6 +405,26 @@ wstring batStatus(const BatteryInfo& b, bool shortForm = false) {
 uint32_t batCol(const BatteryInfo& b) { return std::isnan(b.pct) || b.ac ? T::ok : b.pct <= 10 ? T::bad : b.pct <= 20 ? T::warn : T::ok; }
 
 void openShell(const wchar_t* what) { ShellExecuteW(nullptr, L"open", what, nullptr, nullptr, SW_SHOWNORMAL); }
+// butonul de actualizare (Setari si Despre): textul si ce face, dupa stare
+wstring updLabel() {
+    int us = g_updState.load();
+    wstring v = updVerText(g_updVer);
+    switch (us) {
+        case UPD_CHECKING: return tr(L"Se verifică…");
+        case UPD_LATEST: return tr(L"Ai ultima versiune");
+        case UPD_NEWER: return F(updInstalled() ? tr(L"Actualizează la %s") : tr(L"Descarcă %s"), v.c_str());
+        case UPD_ERROR: return tr(L"Nu s-a putut verifica");
+        case UPD_DOWNLOADING: return F(tr(L"Se descarcă… %d%%"), g_updProg.load());
+        case UPD_INSTALLING: return tr(L"Se instalează…");
+        case UPD_DLFAIL: return tr(L"N-a reușit, deschide pagina");
+    }
+    return tr(L"Verifică acum");
+}
+void updAction(int us) {
+    if (us == UPD_NEWER) updInstall();
+    else if (us == UPD_DLFAIL) openShell(NM_RELEASES_URL);
+    else updStart(true);
+}
 
 // ------------------------------------------------------------------ verificari si sfaturi
 // Folosite de cardul "Stare și sfaturi" din Prezentare si de pagina "Ce poți optimiza".
@@ -1621,7 +1641,9 @@ float drawAbout(float x, float y, float w, float) {
     g.fill(lx, ly, ls, ls, C(0x050E1E), ls * 0.22f);
     g.logo(lx + ls * 0.2f, ly + ls * 0.2f, ls * 0.6f, 0xFFFFFF, true, 0x050E1E);
     // legaturile: butoane de actiune, unul sub altul, aliniate la dreapta
-    wstring l1 = L"GitHub", l2 = tr(L"Actualizări"), l3 = tr(L"Raportează");
+    int us = g_updState.load();
+    bool upd = us == UPD_NEWER || us == UPD_DOWNLOADING || us == UPD_INSTALLING || us == UPD_DLFAIL;
+    wstring l1 = L"GitHub", l2 = upd ? updLabel() : wstring(tr(L"Actualizări")), l3 = tr(L"Raportează");
     float lkw = std::max({btnW(l1, T::I::globe), btnW(l2, T::I::sync), btnW(l3, T::I::warning)});
     float tx = lx + ls + 22, tw = w - (tx - x) - lkw - 3 * PAD;
     g.wordmark(tx, y + 20, 40, 28);
@@ -1631,7 +1653,8 @@ float drawAbout(float x, float y, float w, float) {
     {
         float bx = x + w - PAD - lkw, by = y + (h - 3 * 34 - 2 * 6) / 2;
         button(bx, by, lkw, 34, l1, [] { openShell(L"" NM_URL); }, BT_NORMAL, true, T::I::globe);
-        button(bx, by + 40, lkw, 34, l2, [] { openShell(L"" NM_URL "/releases/latest"); }, BT_NORMAL, true, T::I::sync);
+        button(bx, by + 40, lkw, 34, l2, [us, upd] { if (upd) updAction(us); else openShell(NM_RELEASES_URL); }, us == UPD_NEWER ? BT_ACCENT : BT_NORMAL,
+               us != UPD_DOWNLOADING && us != UPD_INSTALLING, T::I::sync);
         button(bx, by + 80, lkw, 34, l3, [] { openShell(L"" NM_URL "/issues"); }, BT_NORMAL, true, T::I::warning);
     }
     y += h + GAP;
@@ -1835,28 +1858,40 @@ float drawSettings(float x, float y, float w, float ah) {
     std::vector<SegItem> tt;
     for (int t : {80, 85, 90, 95})
         tt.push_back({F(L"%d °C", t), 0, -1, g_set.notifyTemp == t, [t] { g_set.notifyTemp = t; saveSettings(); }, g_set.notify});
-    SetRow L[2] = {tog(tr(L"Pornește cu Windows"), tr(L"Pornește în tray, doar cu widget-urile (fereastra se deschide la cerere)."), autostartEnabled(),
+    SetRow L[3] = {tog(tr(L"Pornește cu Windows"), tr(L"Pornește în tray, doar cu widget-urile (fereastra se deschide la cerere)."), autostartEnabled(),
                        [] { setAutostart(!autostartEnabled()); }),
                    tog(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, memorie plină, disc aproape plin, disc cu probleme, baterie descărcată."), g_set.notify,
-                       [] { g_set.notify = !g_set.notify; saveSettings(); })};
+                       [] { g_set.notify = !g_set.notify; saveSettings(); }),
+                   tog(tr(L"Verifică actualizări zilnic"), tr(L"O dată pe zi întreabă GitHub dacă există o versiune nouă și te anunță printr-o notificare. Nu trimite date despre tine."),
+                       g_set.updCheck, [] { g_set.updCheck = !g_set.updCheck; saveSettings(); })};
     const float rbw = std::max(segBarW(iv), segBarW(tt));  // cele doua bare din dreapta: aceeasi latime, segmente egale
     auto eqBar = [rbw](std::vector<SegItem> it, const wstring& nm, const wstring& hn) {
         return SetRow{nm, hn, SEG_H, [it, rbw](float cx, float cy) { segBar(cx, cy, it, rbw); }, rbw, true};
     };
-    SetRow R[2] = {eqBar(iv, tr(L"Interval de actualizare"), tr(L"Interval mai mare = consum și mai mic.")),
-                   eqBar(tt, tr(L"Prag temperatură"), tr(L"Pentru procesor și placa video."))};
-    float rh[2], body3 = 0;
-    for (int k = 0; k < 2; k++) {
+    // versiunea si verificarea la cerere; cand exista una noua, butonul duce la pagina de descarcare
+    int us = g_updState.load();
+    wstring ul = updLabel();
+    wchar_t uic = us == UPD_LATEST ? T::I::checkCircle : us == UPD_ERROR || us == UPD_DLFAIL ? T::I::warning : us == UPD_NEWER ? T::I::sync : T::I::refresh;
+    float ubw = btnW(ul, uic);
+    SetRow R[3] = {eqBar(iv, tr(L"Interval de actualizare"), tr(L"Interval mai mare = consum și mai mic.")),
+                   eqBar(tt, tr(L"Prag temperatură"), tr(L"Pentru procesor și placa video.")),
+                   SetRow{F(tr(L"Versiunea %s"), NM_VERSION_W), tr(L"Caută acum o versiune nouă pe GitHub."), SEG_H,
+                          [ul, uic, ubw, us](float cx, float cy) {
+                              button(cx, cy, ubw, SEG_H, ul, [us] { updAction(us); }, us == UPD_NEWER ? BT_ACCENT : BT_NORMAL,
+                                     us != UPD_CHECKING && us != UPD_DOWNLOADING && us != UPD_INSTALLING, uic);
+                          }, ubw}};
+    float rh[3], body3 = 0;
+    for (int k = 0; k < 3; k++) {
         std::vector<SetRow> l{L[k]}, r{R[k]};
         rh[k] = std::max(setRowsH(l, cw2), setRowsH(r, w2));
-        body3 += rh[k] + (k ? 0 : SR_GAP);
+        body3 += rh[k] + (k < 2 ? SR_GAP : 0);
     }
     h = SR_TOP + body3 + PAD - 2;
     card(x, y, w, h);
     cardTitle(x, y, w, tr(L"Aplicație"));
     g.fill(axis, y + SR_TOP, 1, body3, C(T::border));
     float ay = y + SR_TOP;
-    for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < 3; k++) {
         std::vector<SetRow> l{L[k]}, r{R[k]};
         setRowsDraw(x, ay + (rh[k] - setRowsH(l, cw2)) / 2, cw2, l);
         setRowsDraw(x2, ay + (rh[k] - setRowsH(r, w2)) / 2, w2, r);
