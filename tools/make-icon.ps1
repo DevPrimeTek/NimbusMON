@@ -25,22 +25,20 @@ function Render([int]$size) {
     $S = [float]$size
     $g.FillPath((New-Object System.Drawing.SolidBrush $bg), (RoundRect 0 0 $S $S ($S * 0.22)))
     # "N"
-    $x = $S * 0.2; $y = $S * 0.2; $s = $S * 0.6; $bw = $s * 0.24
+    # "N" simetric: bare de 22/72 din latura, diagonala de aceeasi grosime perpendiculara (ca Gfx::logo)
+    $x = $S * 0.2; $y = $S * 0.2; $s = $S * 0.6; $bw = $s * 22 / 72; $dw = $s * 26.8 / 72
     $white = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
     $g.FillRectangle($white, $x, $y, $bw, $s)
     $g.FillRectangle($white, $x + $s - $bw, $y, $bw, $s)
     $diag = [System.Drawing.PointF[]]@(
-        (New-Object System.Drawing.PointF $x, $y), (New-Object System.Drawing.PointF ($x + $bw * 1.55), $y),
-        (New-Object System.Drawing.PointF ($x + $s), ($y + $s)), (New-Object System.Drawing.PointF ($x + $s - $bw * 1.55), ($y + $s)))
+        (New-Object System.Drawing.PointF $x, $y), (New-Object System.Drawing.PointF ($x + $dw), $y),
+        (New-Object System.Drawing.PointF ($x + $s), ($y + $s)), (New-Object System.Drawing.PointF ($x + $s - $dw), ($y + $s)))
     $g.FillPolygon($white, $diag)
-    # linia de puls, cu o banda de fundal in jur ca sa se distinga de "N"
-    $ym = $y + $s * 0.56; $th = [Math]::Max(1.5, $s * 0.075)
-    $pts = [System.Drawing.PointF[]]@(
-        (New-Object System.Drawing.PointF ($x - $s * 0.1), $ym), (New-Object System.Drawing.PointF ($x + $s * 0.30), $ym),
-        (New-Object System.Drawing.PointF ($x + $s * 0.40), ($ym - $s * 0.26)), (New-Object System.Drawing.PointF ($x + $s * 0.50), ($ym + $s * 0.22)),
-        (New-Object System.Drawing.PointF ($x + $s * 0.58), ($ym - $s * 0.06)), (New-Object System.Drawing.PointF ($x + $s * 0.64), $ym),
-        (New-Object System.Drawing.PointF ($x + $s * 1.1), $ym))
-    foreach ($spec in @(@($bg, ($th * 3.2)), @($teal, $th))) {
+    # linia de puls prin mijloc, simetrica fata de centru, cu o banda de fundal in jur ca sa se distinga de "N"
+    $th = [Math]::Max(1.5, $s * 8.5 / 72); $gw = $th + $s * 10 / 72
+    $pu = @(@(-0.1667, 0.5), @(0.3194, 0.5), @(0.4167, 0.1806), @(0.5833, 0.8194), @(0.6806, 0.5), @(1.1667, 0.5))
+    $pts = [System.Drawing.PointF[]]@($pu | % { New-Object System.Drawing.PointF ($x + $_[0] * $s), ($y + $_[1] * $s) })
+    foreach ($spec in @(@($bg, $gw), @($teal, $th))) {
         $pen = New-Object System.Drawing.Pen $spec[0], $spec[1]
         $pen.StartCap = 'Round'; $pen.EndCap = 'Round'; $pen.LineJoin = 'Round'
         $g.DrawLines($pen, $pts); $pen.Dispose()

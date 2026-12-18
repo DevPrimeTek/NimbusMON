@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.17.0
+
+- No page scrolls any more, only lists do, down to a window about 680 px high (a laptop at 150% scaling): when there is less room, CPU & RAM hides the three small charts (their values are in the header) and joins the details into one card, GPU hides the History chart and tightens its rows, System puts its information on three columns without the PC drawing, and Overview lets its chart and bottom cards shrink a little. Saved gaming sessions are now a list with their own scrolling. The restarts card no longer lets its summary overlap the "last 30 days" text.
+- Logo: the "N" is symmetric (it looks the same turned upside down), with the diagonal as thick as the bars and the pulse through the exact middle, in the sidebar, About, the widgets, the tray icon, NimbusMON.ico and logo.png.
+
 ## 1.16.0
 
 - Network per program in the widgets: the Panel, Band with cards and separate Network widgets show which program uses the network the most right now ("program · speed"), when it is above about 50 KB/s; it stays a few seconds after it drops. The Panel also shows how busy the disk is ("active 4%"). The compact band has no room and is unchanged.

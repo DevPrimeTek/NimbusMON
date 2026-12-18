@@ -273,9 +273,22 @@ float kvCard(float x, float y, float w, const std::vector<std::pair<wstring, wst
     return h;
 }
 
+// card cu perechi pe coloane, eticheta mica deasupra valorii (randuri de 40 px)
+void kvGrid(float x, float y, float w, const std::vector<std::pair<wstring, wstring>>& kv, int cols, const wchar_t* title, float h) {
+    card(x, y, w, h);
+    if (!visible(y, h)) return;
+    cardTitle(x, y, w, title);
+    float cw = (w - 2 * PAD) / cols;
+    for (size_t i = 0; i < kv.size(); i++) {
+        float xx = x + PAD + (i % cols) * cw, yy = y + 42 + (i / cols) * 40;
+        g.text(kv[i].first, xx, yy, cw - 10, 17, T::fsSmall, 400, C(T::muted));
+        g.text(kv[i].second, xx, yy + 17, cw - 10, 20, T::fsBody, 600, C(T::text));
+    }
+}
+
 // ------------------------------------------------------------------ liste cu derulare proprie
 // Paginile se incadreaza in fereastra; doar listele (procese, senzori etc.) se deruleaza, fiecare separat.
-enum { LS_SENS, LS_PROC, LS_PARTS, LS_DISKS, LS_COUNT };
+enum { LS_SENS, LS_PROC, LS_PARTS, LS_DISKS, LS_GAMES, LS_COUNT };
 struct ListSc { float y = 0, max = 0; D2D1_RECT_F r{}; bool on = false; };
 ListSc lists[LS_COUNT];
 float lsT = 0, lsB = 0;
@@ -652,8 +665,8 @@ int topNet = 0;  // cardul de jos din Prezentare generala: 0 = programele dupa C
 float drawOverview(float x, float y, float w, float h) {
     auto& L = g_sens.live;
     auto& gp = L.gpu;
-    float h1 = std::clamp(h * 0.24f, 150.f, 196.f), h2 = 78, h4 = std::clamp(h * 0.34f, 200.f, 290.f);
-    float hc = std::max(110.f, h - h1 - h2 - h4 - 3 * GAP);
+    float h1 = std::clamp(h * 0.24f, 150.f, 196.f), h2 = 78, h4 = std::clamp(h * 0.34f, 190.f, 290.f);
+    float hc = std::max(90.f, h - h1 - h2 - h4 - 3 * GAP);
     float c4 = (w - 3 * GAP) / 4;
     float r = std::min(58.f, std::min(c4, h1 - 46) / 2 - 10);
     bool cpuOk = g_sens.hist[H_CPU].count > 0;  // prima citire a venit (inainte: "—", nu 0%)
@@ -830,9 +843,10 @@ void drawRamTop(float x, float y, float w, float h) {
     float lw = (w - GAP) * 0.58f, rx = x + lw + GAP, rw = w - lw - GAP - PAD;
     // primele 5 programe dupa memoria privata
     std::vector<ProcRow> top = g_sens.procs;
-    std::partial_sort(top.begin(), top.begin() + std::min<size_t>(5, top.size()), top.end(),
+    size_t nTop = h < 150 ? 4 : 5;  // cate randuri incap
+    std::partial_sort(top.begin(), top.begin() + std::min<size_t>(nTop, top.size()), top.end(),
                       [](const ProcRow& a, const ProcRow& b) { return a.mem > b.mem; });
-    if (top.size() > 5) top.resize(5);
+    if (top.size() > nTop) top.resize(nTop);
     float yy = y + 44, rh = 20, nw = lw * 0.36f, bw = lw - PAD - nw - 90;
     for (auto& p : top) {
         float frac = L.memTotal ? float(p.mem) / L.memTotal : 0;
@@ -862,7 +876,12 @@ float drawCpu(float x, float y, float w, float h) {
     auto& L = g_sens.live; auto& S = g_sens.sys;
     float hh = 130, mh = h < 700 ? 104.f : 120.f, hk = 166;
     float rmh = 152;  // "Ce ocupa memoria"
-    float ch = std::max(130.f, h - hh - mh - hk - rmh - 4 * GAP);
+    // pagina nu se deruleaza: cand nu e loc, dispare intai randul cu cele trei mini-grafice (valorile sunt si in antet),
+    // apoi cardurile de detalii trec pe mai multe coloane (mai joase)
+    bool metric = h >= hh + 130 + mh + rmh + hk + 4 * GAP;
+    bool compact = !metric && h < hh + 130 + rmh + hk + 3 * GAP;
+    if (compact) { hk = 130; rmh = 132; }  // "Ce ocupa memoria" cu 4 programe in loc de 5
+    float ch = std::max(compact ? 110.f : 130.f, h - hh - (metric ? mh + GAP : 0) - hk - rmh - 3 * GAP);
     // antet cu procesorul
     card(x, y, w, hh);
     g.chipArt(x + 22, y + 22, 86);
@@ -905,26 +924,35 @@ float drawCpu(float x, float y, float w, float h) {
     }
     y += ch + GAP;
 
-    float c3 = (w - 2 * GAP) / 3;
-    metricCard(x, y, c3, mh, L"CPU", F(L"%.0f%%", L.cpu), T::cCpu, L"", H_CPU, T::cCpu, 100);
-    metricCard(x + c3 + GAP, y, c3, mh, tr(L"Frecvență"), Fv(L"%.0f MHz", L.freq), T::text, L"", H_FREQ, T::accent, 0, true);
-    metricCard(x + 2 * (c3 + GAP), y, c3, mh, L"RAM", F(L"%.0f%%", L.memPct()), T::cRam, L"", H_RAM, T::cRam, 100);
-    y += mh + GAP;
+    if (metric) {
+        float c3 = (w - 2 * GAP) / 3;
+        metricCard(x, y, c3, mh, L"CPU", F(L"%.0f%%", L.cpu), T::cCpu, L"", H_CPU, T::cCpu, 100);
+        metricCard(x + c3 + GAP, y, c3, mh, tr(L"Frecvență"), Fv(L"%.0f MHz", L.freq), T::text, L"", H_FREQ, T::accent, 0, true);
+        metricCard(x + 2 * (c3 + GAP), y, c3, mh, L"RAM", F(L"%.0f%%", L.memPct()), T::cRam, L"", H_RAM, T::cRam, 100);
+        y += mh + GAP;
+    }
     drawRamTop(x, y, w, rmh);
     y += rmh + GAP;
 
     // detalii procesor si memorie, alaturate
-    float w1 = (w - GAP) * 0.40f, w2 = w - GAP - w1;
-    kvCard(x, y, w1, {
+    std::vector<std::pair<wstring, wstring>> kvP = {
         {tr(L"Procese / fire"), F(L"%lu / %lu", L.procs, L.threads)}, {L"Cache L2 / L3", F(L"%u MB / %u MB", S.l2KB / 1024, S.l3KB / 1024)},
         {tr(L"Sursă temperatură"), L.tempSrc == 3 ? tr(L"senzor ASUS (controlerul laptopului)") : L.tempSrc == 2 ? tr(L"senzor nucleu (LibreHardwareMonitor)") : L.tempSrc == 1 ? tr(L"zonă ACPI placă de bază") : tr(L"indisponibilă")},
-        {tr(L"Pornit de"), fmtDur(L.uptimeSec)}}, 1, tr(L"Detalii procesor"), hk);
+        {tr(L"Pornit de"), fmtDur(L.uptimeSec)}};
     wstring mods; uint32_t sp = 0;
     for (auto& m : S.ram) { mods += (mods.empty() ? L"" : L" + ") + F(L"%u GB", m.mb / 1024); sp = m.cfgSpeed; }
-    kvCard(x + w1 + GAP, y, w2, {
+    std::vector<std::pair<wstring, wstring>> kvM = {
         {tr(L"RAM totală"), fmtBytes((double)L.memTotal)}, {tr(L"Folosită"), fmtBytes(double(L.memTotal - L.memAvail)) + F(L"  (%.0f%%)", L.memPct())},
         {tr(L"Disponibilă"), fmtBytes((double)L.memAvail)}, {tr(L"Memorie alocată"), fmtBytes((double)L.commit) + L" / " + fmtBytes((double)L.commitLimit)},
-        {tr(L"Module"), mods.empty() ? L"—" : mods}, {tr(L"Frecvență RAM"), sp ? F(L"%u MT/s", sp) : wstring(L"—")}}, 2, tr(L"Memorie"), hk);
+        {tr(L"Module"), mods.empty() ? L"—" : mods}, {tr(L"Frecvență RAM"), sp ? F(L"%u MT/s", sp) : wstring(L"—")}};
+    if (compact) {  // fereastra joasa: un singur card pe toata latimea, 5 coloane cu eticheta deasupra valorii
+        kvP.insert(kvP.end(), kvM.begin(), kvM.end());
+        kvGrid(x, y, w, kvP, 5, tr(L"Procesor și memorie"), hk);
+        return y + hk;
+    }
+    float w1 = (w - GAP) * 0.40f, w2 = w - GAP - w1;
+    kvCard(x, y, w1, kvP, 1, tr(L"Detalii procesor"), hk);
+    kvCard(x + w1 + GAP, y, w2, kvM, 2, tr(L"Memorie"), hk);
     return y + hk;
 }
 
@@ -999,7 +1027,10 @@ float drawGpu(float x, float y, float w, float h) {
         return y + 80;
     }
     wstring thr; throttleText(gp.throttle, thr);
-    const float hh = 168;
+    // pagina nu se deruleaza: graficul apare doar cand are loc; pe ecrane joase antetul si incarcarea se strang
+    float hh = 168, r1 = 196, r2 = 206, rowH = 34, kvH = 27;
+    bool chart = h >= hh + r1 + r2 + 3 * GAP + 110;
+    if (h < hh + r1 + r2 + 2 * GAP) { hh = 152; r2 = 176; rowH = 30; kvH = 25; }
     card(x, y, w, hh);
     g.gpuArt(x + 20, y + 34, 220, 100);
     float tx = x + 270, tw = w - 270 - PAD;
@@ -1017,7 +1048,7 @@ float drawGpu(float x, float y, float w, float h) {
     for (auto& k : kv) kw = std::max(kw, g.textW(k.first, T::fsSmall, 400) + 12);
     kw = std::min(kw, cw * 0.5f);
     for (int i = 0; i < 8; i++) {
-        float kx = tx + (i % 2) * cw, ky = y + 52 + (i / 2) * 27;
+        float kx = tx + (i % 2) * cw, ky = y + 52 + (i / 2) * kvH;
         g.text(kv[i].first, kx, ky, kw - 6, 24, T::fsSmall, 400, C(T::muted));
         g.text(kv[i].second, kx + kw, ky, cw - kw - 10, 24, T::fsBody, 600, C(T::text));
     }
@@ -1025,8 +1056,7 @@ float drawGpu(float x, float y, float w, float h) {
     y += hh + GAP;
 
     // rand 1: viteza, temperatura, consum
-    const float r1 = 196, r2 = 206;
-    float hc = std::max(200.f, h - hh - r1 - r2 - 3 * GAP);
+    float hc = h - hh - r1 - r2 - 3 * GAP;
     float c3 = (w - 2 * GAP) / 3;
     {   // viteza: frecventa acum fata de maxim si de ce nu merge la maxim, in cuvinte simple
         card(x, y, c3, r1);
@@ -1063,7 +1093,7 @@ float drawGpu(float x, float y, float w, float h) {
         g.bar(rx + lbw, ry + 8, rw - lbw - vw - 10, 8, std::isnan(frac) ? 0 : std::clamp(frac, 0.f, 1.f), C(col), C(T::track));
         g.text(val, rx + rw - vw, ry, vw, 24, T::fsBody, 700, C(std::isnan(frac) ? T::muted : col), AL_R);
     };
-    const float rowH = 34, ry0 = y + PAD + 32;
+    const float ry0 = y + PAD + 32;
     float lx = x + PAD, lw2 = hw - 2 * PAD;
     g.text(tr(L"Încărcare"), lx, y + PAD - 2, lw2, 20, T::fsBody, 700, C(T::text));
     loadRow(lx, ry0, lw2, tr(L"Placa video"), gp.util / 100, loadCol(gp.util, T::cGpu), fmtVal(gp.util, VF_PCT));
@@ -1089,7 +1119,9 @@ float drawGpu(float x, float y, float w, float h) {
     }
     if (!shown)
         g.text(g_sens.gpuProcsOk ? tr(L"Se citește încărcarea pe părți…") : tr(L"Windows nu raportează încărcarea pe părți ale plăcii video."),
-               rx2, ry0, rw2, 24, T::fsSmall, 400, C(T::muted));    y += r2 + GAP;
+               rx2, ry0, rw2, 24, T::fsSmall, 400, C(T::muted));
+    if (!chart) return y + r2;
+    y += r2 + GAP;
 
     // rand 3: graficul pe ultimele 5 minute
     static const ValFmt vfs[] = {VF_PCT, VF_PCT, VF_DEG};
@@ -1394,6 +1426,7 @@ float gameCard(float x, float y, float w, const GameSession& s, bool live) {
     return y + h;
 }
 float drawGames(float x, float y, float w, float h) {
+    float yEnd = y + h;
     if (g_sens.gameActive) y = gameCard(x, y, w, g_sens.curGame, true) + GAP;
     if (g_sens.games.empty() && !g_sens.gameActive) {
         card(x, y, w, 120);
@@ -1403,8 +1436,13 @@ float drawGames(float x, float y, float w, float h) {
                x + PAD + 40, y + 52, w - 2 * PAD - 40, 60, T::fsSmall, 400, C(T::muted), AL_L | TX_WRAP | TX_TOP);
         return y + 120;
     }
-    for (auto& s : g_sens.games) y = gameCard(x, y, w, s, false) + GAP;
-    return y - GAP;
+    // sesiunile salvate sunt o lista cu derulare proprie (bara in marginea din dreapta); pagina ramane fixa
+    float lh = std::max(176.f, yEnd - y);
+    float yy = listBegin(LS_GAMES, x, y, w + 14, lh), y0 = yy;
+    for (auto& s : g_sens.games) yy = gameCard(x, yy, w, s, false) + GAP;
+    float contentH = std::max(0.f, yy - y0 - GAP);
+    listEnd(LS_GAMES, y, lh, contentH);
+    return y + std::min(lh, contentH);
 }
 
 // restarturile si erorile grave din ultimele 30 de zile (jurnalul System al Windows)
@@ -1496,12 +1534,15 @@ void drawEvents(float x, float y, float w, float h) {
     // rezumatul: ce conteaza (opriri neasteptate, ecrane albastre) primul
     wstring sum = nBad ? F(tr(L"%d opriri neașteptate sau ecrane albastre"), nBad) : wstring(tr(L"Nicio oprire neașteptată"));
     g.icon(nBad ? T::I::warning : T::I::checkCircle, x + PAD, y + 40, 20, 24, 14, C(nBad ? T::bad : T::ok));
-    g.text(sum, x + PAD + 24, y + 40, w * 0.6f, 24, T::fsSmall, 700, C(nBad ? T::bad : T::ok));
+    g.text(sum, x + PAD + 24, y + 40, w - 2 * PAD - 24, 24, T::fsSmall, 700, C(nBad ? T::bad : T::ok));
     wstring s2;
     if (nGpu) s2 += F(tr(L"driver video: %d"), nGpu);
     if (nUpd) s2 += (s2.empty() ? L"" : L"  ·  ") + F(tr(L"actualizări: %d"), nUpd);
-    s2 += (s2.empty() ? L"" : L"  ·  ") + wstring(tr(L"ultimele 30 de zile"));
-    g.text(s2, x + w * 0.5f, y + 40, w * 0.5f - PAD, 24, T::fsSmall, 400, C(T::muted), AL_R);
+    float sumW = g.textW(sum, T::fsSmall, 700) + 24 + 16, room = w - 2 * PAD - sumW;
+    wstring s2l = s2 + (s2.empty() ? L"" : L"  ·  ") + tr(L"ultimele 30 de zile");
+    if (g.textW(s2l, T::fsSmall, 400) <= room) s2 = s2l;
+    else if (g.textW(s2, T::fsSmall, 400) > room) s2.clear();  // nu incape nimic langa rezumat
+    if (!s2.empty()) g.text(s2, x + w - PAD - room, y + 40, room, 24, T::fsSmall, 400, C(T::muted), AL_R);
     float rh = 26, yy = y + 70, bottom = y + h - 10;
     if (ev.empty()) { g.text(tr(L"Windows nu a înregistrat restarturi sau erori."), x + PAD, yy, w - 2 * PAD, rh, T::fsSmall, 400, C(T::muted)); return; }
     int shown = 0;
@@ -1556,19 +1597,26 @@ float drawSystem(float x, float y, float w, float h) {
                         std::isnan(hl) ? wstring(L"—") : F(tr(L"%.0f%%  (%.1f din %.1f Wh)"), hl, L.bat.fullWh, L.bat.designWh)});
         rows.push_back({T::I::sync, tr(L"Cicluri de încărcare"), L.bat.cycles >= 0 ? F(L"%d", L.bat.cycles) : wstring(L"—")});
     }
-    const int NR = (int)rows.size(), NL = (NR + 1) / 2;
+    const int NR = (int)rows.size();
     // cardul de informatii ocupa spatiul ramas dupa dale si modulele RAM; randurile se distanteaza
-    // intre 38 si 64 px, iar ce mai ramane merge la cardul RAM
+    // intre 38 si 64 px, iar ce mai ramane merge la cardul RAM. Pagina nu se deruleaza: daca pe doua coloane
+    // nu incape, informatiile trec pe trei coloane, fara desenul PC-ului
     float rhRam = 26, tlh = 60;
-    float hm = std::max(250.f, 68 + std::max<size_t>(1, S.ram.size()) * rhRam + 10);  // si loc pentru restarturi si erori
-    float rp = std::clamp((yEnd - y - tlh - hm - 2 * GAP - 28) / NL, 38.f, 64.f);
+    float hm = std::max(170.f, 68 + std::max<size_t>(1, S.ram.size()) * rhRam + 10);  // restarturile si erorile sunt o lista
+    float room = yEnd - y - tlh - hm - 2 * GAP - 28;
+    int cols = room / ((NR + 1) / 2) >= 38 ? 2 : 3, NL = (NR + cols - 1) / cols;
+    float rp = std::clamp(room / NL, 38.f, 64.f);
     float hh = 28 + NL * rp;
     card(x, y, w, hh);
-    float artH = std::min(hh - 48, 320.f);
-    g.pcArt(x + 30, y + (hh - artH) / 2, 150, artH);
-    float tx = x + 220, tw = w - 220 - PAD, cw = tw / 2;
+    float tx = x + PAD + 8, tw = w - 2 * PAD - 8;
+    if (cols == 2) {
+        float artH = std::min(hh - 48, 320.f);
+        g.pcArt(x + 30, y + (hh - artH) / 2, 150, artH);
+        tx = x + 220; tw = w - 220 - PAD;
+    }
+    float cw = tw / cols;
     for (int i = 0; i < NR; i++) {
-        float rx = tx + (i % 2) * cw, ry = y + 14 + (i / 2) * rp + (rp - 38) / 2;
+        float rx = tx + (i % cols) * cw, ry = y + 14 + (i / cols) * rp + (rp - 38) / 2;
         g.icon(rows[i].ic, rx, ry, 22, 38, 14, C(T::accent));
         g.text(rows[i].k, rx + 30, ry + 1, cw - 40, 17, T::fsSmall, 400, C(T::muted));
         g.text(rows[i].v, rx + 30, ry + 17, cw - 40, 20, T::fsBody, 600, C(T::text));
@@ -2073,7 +2121,7 @@ void paint() {
     rt->PushAxisAlignedClip(D2D1::RectF(sw + 1, top, W, H), D2D1_ANTIALIAS_MODE_ALIASED);
     // fiecare tab se incadreaza in inaltimea disponibila; derularea paginii ramane doar ca rezerva
     // pentru ecrane foarte mici (sub inaltimea minima a ferestrei)
-    float y0 = top + 2 - scrollY[tab], end = y0, ah = std::max(560.f, H - top - 20);
+    float y0 = top + 2 - scrollY[tab], end = y0, ah = std::max(400.f, H - top - 20);
     for (auto& l : lists) l.on = false;
     switch (tab) {
         case TB_OVERVIEW: end = diagOpen ? drawDiag(x, y0, cw, ah) : drawOverview(x, y0, cw, ah); break;

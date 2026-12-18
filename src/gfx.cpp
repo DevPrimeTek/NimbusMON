@@ -235,17 +235,19 @@ void Gfx::bars(float x, float y, float w, float h, const Ring& r, uint32_t col, 
 
 // ------------------------------------------------------------------ logo
 void Gfx::logo(float x, float y, float s, uint32_t nCol, bool gap, uint32_t gapCol) {
-    // "N" din doua bare verticale si o diagonala; linia de puls il traverseaza pe la mijloc
-    float bw = s * 0.24f;
-    fill(x, y, bw, s, C(nCol), s * 0.02f);
-    fill(x + s - bw, y, bw, s, C(nCol), s * 0.02f);
-    D2D1_POINT_2F d[4] = {{x, y}, {x + bw * 1.55f, y}, {x + s, y + s}, {x + s - bw * 1.55f, y + s}};
+    // "N" simetric (arata la fel rotit cu 180°): doua bare de 22/72 din latura si o diagonala de aceeasi grosime
+    // perpendiculara; pulsul trece exact prin mijloc, cu varfurile simetrice fata de centru (mon-logo.svg, viewBox 100)
+    float bw = s * 22 / 72, dw = s * 26.8f / 72;
+    fill(x, y, bw, s, C(nCol), 0);
+    fill(x + s - bw, y, bw, s, C(nCol), 0);
+    D2D1_POINT_2F d[4] = {{x, y}, {x + dw, y}, {x + s, y + s}, {x + s - dw, y + s}};
     auto g = poly(d, 4); rt->FillGeometry(g, B(C(nCol))); g->Release();
-    float ym = y + s * 0.56f, th = std::max(1.5f, s * 0.075f);
-    D2D1_POINT_2F p[7] = {{x - s * 0.1f, ym}, {x + s * 0.30f, ym}, {x + s * 0.40f, ym - s * 0.26f},
-                          {x + s * 0.50f, ym + s * 0.22f}, {x + s * 0.58f, ym - s * 0.06f}, {x + s * 0.64f, ym}, {x + s * 1.1f, ym}};
-    auto pl = poly(p, 7, false);
-    if (gap) rt->DrawGeometry(pl, B(C(gapCol)), th * 3.2f, roundCap);
+    float th = std::max(1.5f, s * 8.5f / 72), gw = th + s * 10 / 72;
+    static const float pu[6][2] = {{-0.1667f, 0.5f}, {0.3194f, 0.5f}, {0.4167f, 0.1806f}, {0.5833f, 0.8194f}, {0.6806f, 0.5f}, {1.1667f, 0.5f}};
+    D2D1_POINT_2F p[6];
+    for (int i = 0; i < 6; i++) p[i] = {x + pu[i][0] * s, y + pu[i][1] * s};
+    auto pl = poly(p, 6, false);
+    if (gap) rt->DrawGeometry(pl, B(C(gapCol)), gw, roundCap);
     rt->DrawGeometry(pl, B(C(T::brand)), th, roundCap);
     pl->Release();
 }
