@@ -151,6 +151,11 @@ public:
     uint64_t startedTick = GetTickCount64();
 
     bool netProcsOk = false;  // traficul pe proces e disponibil (sesiunea ETW ruleaza)
+    // programul care foloseste cel mai mult reteaua acum (widget-uri); gol sub ~50 KB/s sau fara administrator
+    wstring netTopName;
+    float netTopRate = 0;
+    std::atomic<bool> wantNetW{false};   // widget-urile arata reteaua
+    std::atomic<bool> wantNetUi{false};  // Prezentare generala, lista "Retea"
     std::atomic<bool> wantProcs{false}; std::atomic<bool> wantGpuProcs{false};  // tabul Procese deschis -> coloana GPU
     std::atomic<bool> wantDetail{false};  // fereastra principala deschisa -> incarca NVML
     std::atomic<float> gpuLimitW{NAN};    // limita de consum memorata din NVML

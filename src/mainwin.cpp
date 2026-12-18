@@ -648,6 +648,7 @@ std::vector<Chk> buildChecks() {
 // ------------------------------------------------------------------ taburi
 // Fiecare tab primeste inaltimea disponibila (h) si isi imparte spatiul: elementele elastice
 // (graficele) iau ce ramane, listele lungi se deruleaza in interiorul cardului lor.
+int topNet = 0;  // cardul de jos din Prezentare generala: 0 = programele dupa CPU, 1 = dupa retea
 float drawOverview(float x, float y, float w, float h) {
     auto& L = g_sens.live;
     auto& gp = L.gpu;
@@ -778,19 +779,44 @@ float drawOverview(float x, float y, float w, float h) {
 
     float px = ax + c3 + GAP;
     card(px, y, c3, h4);
-    cardTitle(px, y, c3, tr(L"Top procese (CPU)"));
+    cardTitle(px, y, c3, tr(L"Top procese"));
+    {   // comutator CPU | Retea in dreapta titlului (fara iconite cand cardul e ingust)
+        auto set = [](int v) { topNet = v; g_sens.wantNetUi = v == 1; };
+        std::vector<SegItem> it{{L"CPU", T::I::chip, -1, topNet == 0, [set] { set(0); }}, {tr(L"Rețea"), T::I::wifi, -1, topNet == 1, [set] { set(1); }}};
+        float room = c3 - 2 * PAD - g.textW(tr(L"Top procese"), T::fsTitle, 700) - 12;
+        if (segBarW(it) > room) for (auto& i : it) i.ic = 0;
+        segBar(px + c3 - PAD - segBarW(it), y + 8, it);
+    }
     auto pr = g_sens.procs;
     float prh = 30;
-    size_t np = std::min<size_t>(pr.size(), (size_t)std::max(1.f, (h4 - 46 - 8) / prh));  // cate incap
-    std::partial_sort(pr.begin(), pr.begin() + np, pr.end(), [](auto& a, auto& b) { return a.cpu > b.cpu; });
-    yy = y + 44;
-    for (size_t i = 0; i < np; i++) {
-        g.text(pr[i].name, px + PAD, yy, c3 - 2 * PAD - 150, prh, T::fsSmall, 500, C(T::text));
-        g.text(F(L"%.1f%%", pr[i].cpu), px + c3 - PAD - 150, yy, 60, prh, T::fsSmall, 700, C(T::cCpu), AL_R);
-        g.text(fmtBytes((double)pr[i].mem), px + c3 - PAD - 86, yy, 86, prh, T::fsSmall, 400, C(T::muted), AL_R);
-        yy += prh;
+    yy = y + 48;
+    if (topNet == 0) {
+        size_t np = std::min<size_t>(pr.size(), (size_t)std::max(1.f, (h4 - 50 - 8) / prh));  // cate incap
+        std::partial_sort(pr.begin(), pr.begin() + np, pr.end(), [](auto& a, auto& b) { return a.cpu > b.cpu; });
+        for (size_t i = 0; i < np; i++) {
+            g.text(pr[i].name, px + PAD, yy, c3 - 2 * PAD - 150, prh, T::fsSmall, 500, C(T::text));
+            g.text(F(L"%.1f%%", pr[i].cpu), px + c3 - PAD - 150, yy, 60, prh, T::fsSmall, 700, C(T::cCpu), AL_R);
+            g.text(fmtBytes((double)pr[i].mem), px + c3 - PAD - 86, yy, 86, prh, T::fsSmall, 400, C(T::muted), AL_R);
+            yy += prh;
+        }
+        if (pr.empty()) g.text(tr(L"se colectează…"), px + PAD, yy, c3, 24, T::fsSmall, 400, C(T::muted));
+    } else if (!isAdmin()) {
+        g.text(tr(L"Traficul pe program se vede doar când NimbusMON rulează ca administrator."), px + PAD, yy, c3 - 2 * PAD, 60, T::fsSmall, 400, C(T::muted), TX_WRAP);
+    } else {
+        // programele care folosesc reteaua acum, dupa viteza totala; coloane descarcat / incarcat
+        pr.erase(std::remove_if(pr.begin(), pr.end(), [](const ProcRow& p) { return std::isnan(p.netRx) || p.netRx + p.netTx < 1024; }), pr.end());
+        size_t np = std::min<size_t>(pr.size(), (size_t)std::max(1.f, (h4 - 50 - 8) / prh));
+        std::partial_sort(pr.begin(), pr.begin() + np, pr.end(), [](auto& a, auto& b) { return a.netRx + a.netTx > b.netRx + b.netTx; });
+        float cwr = std::min(96.f, (c3 - 2 * PAD) * 0.3f);
+        for (size_t i = 0; i < np; i++) {
+            g.text(pr[i].name, px + PAD, yy, c3 - 2 * PAD - 2 * cwr, prh, T::fsSmall, 500, C(T::text));
+            g.text(L"↓ " + fmtRate(pr[i].netRx), px + c3 - PAD - 2 * cwr, yy, cwr, prh, T::fsSmall, 700, C(T::cDown), AL_R);
+            g.text(L"↑ " + fmtRate(pr[i].netTx), px + c3 - PAD - cwr, yy, cwr, prh, T::fsSmall, 700, C(T::cUp), AL_R);
+            yy += prh;
+        }
+        if (pr.empty())
+            g.text(g_sens.netProcsOk ? tr(L"Niciun program nu folosește rețeaua acum.") : tr(L"se colectează…"), px + PAD, yy, c3 - 2 * PAD, 24, T::fsSmall, 400, C(T::muted));
     }
-    if (pr.empty()) g.text(tr(L"se colectează…"), px + PAD, yy, c3, 24, T::fsSmall, 400, C(T::muted));
     return y + h4;
 }
 
@@ -2088,7 +2114,7 @@ void paint() {
     }
     if (rt->EndDraw() == D2DERR_RECREATE_TARGET) releaseRt();
     if (scrollY[tab] > maxScroll) { scrollY[tab] = maxScroll; InvalidateRect(g_main, nullptr, FALSE); }
-    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC);
+    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC); g_sens.wantNetUi = (tab == TB_OVERVIEW && topNet);
     g_sens.wantDetail = (tab == TB_GPU);
 }
 
@@ -2214,7 +2240,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             if (i >= 0) {
                 auto fn = hits[i].fn;
                 fn();
-                g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC);
+                g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC); g_sens.wantNetUi = (tab == TB_OVERVIEW && topNet);
                 g_sens.wantDetail = (tab == TB_GPU);
                 if (g_main) InvalidateRect(h, nullptr, FALSE);
             }
@@ -2261,7 +2287,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         case WM_CLOSE:
             ShowWindow(h, SW_HIDE);
             releaseRt();
-            g_sens.wantProcs = false; g_sens.wantGpuProcs = false;
+            g_sens.wantProcs = false; g_sens.wantGpuProcs = false; g_sens.wantNetUi = false;
             g_sens.wantDetail = false;  // opreste procesul NVML
             saveSettings();             // memoreaza limita de consum GPU
             trimSelf();  // paginile ramase de la desenarea ferestrei
@@ -2331,6 +2357,6 @@ void showMain(int t) {
     ShowWindow(g_main, IsIconic(g_main) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(g_main);
     InvalidateRect(g_main, nullptr, FALSE);
-    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC);
+    g_sens.wantProcs = (tab == TB_OVERVIEW || tab == TB_PROC || tab == TB_CPU); g_sens.wantGpuProcs = (tab == TB_PROC); g_sens.wantNetUi = (tab == TB_OVERVIEW && topNet);
     g_sens.wantDetail = (tab == TB_GPU);
 }

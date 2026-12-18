@@ -815,7 +815,8 @@ void Sensors::loop() {
     std::vector<LhmRow> lhmTmp;
     std::vector<ProcRow> procTmp;
     std::map<DWORD, std::pair<float, float>> netTmp;
-    int netIdle = 0;
+    int netIdle = 0, netHold = 0;
+    std::map<DWORD, wstring> netNames;  // pid -> numele programului (pentru topul retelei)
     bool netFailed = false;  // pornirea sesiunii a esuat o data: nu mai incerca la fiecare secunda
     std::vector<Partition> partTmp;
     int lhmBackoff = 0;
@@ -902,11 +903,38 @@ void Sensors::loop() {
         bool doProcs = (wantProcs.load() && tick % 2 == 0) || (L.memPct() >= 88 && tick % 10 == 0);
         if (doProcs) procSampler.sample(procTmp);
         // traficul pe proces: sesiunea ETW porneste cu tabul Procese si se opreste la ~1 minut dupa ce e inchis
-        bool wantNet = wantGpuProcs.load() && isAdmin();
+        bool wantNet = (wantGpuProcs.load() || wantNetW.load() || wantNetUi.load()) && isAdmin();
         if (wantNet) { netIdle = 0; if (!netTraceRunning() && !netFailed) netFailed = !netTraceStart(); }
         else if (netTraceRunning() && ++netIdle > 60) netTraceStop();
-        if (doProcs && netTraceRunning()) {
+        // traficul se citeste la fiecare masuratoare; programul din top ramane afisat 3 masuratori dupa ce scade sub prag
+        wstring topName = netTopName;
+        float topRate = netTopRate;
+        if (netTraceRunning()) {
             netTraceTake(netTmp);
+            DWORD tp = 0;
+            float tRate = 0;
+            for (auto& [pid, v] : netTmp) if (pid > 4 && v.first + v.second > tRate) { tRate = v.first + v.second; tp = pid; }
+            if (tp && tRate >= 50 * 1024) {
+                auto it = netNames.find(tp);
+                if (it == netNames.end()) {
+                    if (netNames.size() > 512) netNames.clear();
+                    wstring nm;
+                    if (HANDLE ph = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, tp)) {
+                        wchar_t b[MAX_PATH];
+                        DWORD n = MAX_PATH;
+                        if (QueryFullProcessImageNameW(ph, 0, b, &n)) {
+                            nm = b;
+                            nm = nm.substr(nm.find_last_of(L'\\') + 1);
+                            if (nm.size() > 4 && !_wcsicmp(nm.c_str() + nm.size() - 4, L".exe")) nm.resize(nm.size() - 4);
+                        }
+                        CloseHandle(ph);
+                    }
+                    it = netNames.emplace(tp, nm).first;
+                }
+                if (!it->second.empty()) { topName = it->second; topRate = tRate; netHold = 3; }
+            } else if (netHold > 0 && --netHold == 0) { topName.clear(); topRate = 0; }
+        } else { topName.clear(); topRate = 0; netHold = 0; }
+        if (doProcs && netTraceRunning()) {
             for (auto& p : procTmp) {
                 auto it = netTmp.find(p.pid);
                 p.netRx = it == netTmp.end() ? 0.f : it->second.first;
@@ -931,6 +959,8 @@ void Sensors::loop() {
         else if (!std::isnan(L.acpiTemp)) { L.cpuTemp = L.acpiTemp; L.tempSrc = 1; }
         live = std::move(L);
         if (doProcs) { procs.swap(procTmp); netProcsOk = netTraceRunning(); }
+        netTopName = topName;
+        netTopRate = topRate;
         if (doGpuProcs) { gpuProcs.swap(gpTmp); gpuProcsOk = gpuProcSampler.ok; std::copy(engTmp, engTmp + GPU_ENG_COUNT, gpuEng); }
         if (doParts) parts.swap(partTmp);
         const GpuInfo& g = live.gpu;

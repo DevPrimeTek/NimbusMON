@@ -28,7 +28,7 @@ int nParts() { return (int)std::min<size_t>(g_sens.parts.size(), 6); }
 float sizeH(int k) {
     Sensors::Shared s(g_sens);
     switch (k) {
-        case W_COMPACT: return 462 + 26.f * std::max(1, nParts()) + 12 + 8 + 52 + PAD;
+        case W_COMPACT: return 462 + 16 + 26.f * std::max(1, nParts()) + 12 + 8 + 52 + PAD;
         case W_STOR: return 48 + 34.f * std::max(1, nParts());
         case W_BAR: return g_set.widgetMode == WM_BAR_MINI ? 60.f : 96.f;
         default: return 132;
@@ -78,6 +78,13 @@ wstring gpuPower(const GpuInfo& gp, bool withLimit) {
     return L"—";
 }
 // ------------------------------------------------------------------ panou vertical
+// "program · viteza" pentru widget-uri; gol cand nimic nu trece de prag (sau fara administrator)
+wstring netTopText() { return g_sens.netTopName.empty() ? wstring() : g_sens.netTopName + L" · " + fmtRate(g_sens.netTopRate); }
+// widget-urile arata reteaua: panoul, banda cu carduri si widget-ul separat Retea (banda compacta nu are loc)
+void netWant() {
+    int m = g_set.widgetMode;
+    g_sens.wantNetW = !widgetsHidden && (m == WM_COMPACT || m == WM_BAR_CARD || (m == WM_SEPARATE && g_set.sep[W_NET]));
+}
 void drawPanel(float w, float h) {
     auto& L = g_sens.live; auto& gp = L.gpu;
     background(w, h, 18);
@@ -120,16 +127,20 @@ void drawPanel(float w, float h) {
     }
     y += 3 * 54;
     // retea + disc
-    struct Io { wchar_t ic; const wchar_t* t; float dn, up; } io[2] = {{T::I::net, tr(L"Rețea"), L.netRx, L.netTx}, {T::I::disk, tr(L"Disc"), L.diskR, L.diskW}};
+    // al treilea rand: programul care foloseste reteaua / cat de ocupat e discul
+    struct Io { wchar_t ic; const wchar_t* t; float dn, up; wstring ex; } io[2] = {
+        {T::I::net, tr(L"Rețea"), L.netRx, L.netTx, netTopText()},
+        {T::I::disk, tr(L"Disc"), L.diskR, L.diskW, std::isnan(L.diskAct) ? wstring() : F(tr(L"activ %.0f%%"), L.diskAct)}};
     for (int i = 0; i < 2; i++) {
         float tx = PAD + i * (cw + 8);
-        tile(tx, y, cw, 62);
+        tile(tx, y, cw, 78);
+        if (!io[i].ex.empty()) g.text(io[i].ex, tx + 38, y + 57, cw - 44, 16, T::fsTiny, 500, C(T::muted));
         g.icon(io[i].ic, tx + 6, y + 4, 28, 26, 16, C(T::cCpu));
         g.text(io[i].t, tx + 38, y + 5, cw - 42, 16, T::fsTiny, 500, C(T::muted));
         g.text(L"↓ " + fmtRate(io[i].dn), tx + 38, y + 21, cw - 42, 19, 13.5f, 700, C(T::cDown), 0, FT_DISPLAY);
         g.text(L"↑ " + fmtRate(io[i].up), tx + 38, y + 39, cw - 42, 19, 13.5f, 700, C(T::cUp), 0, FT_DISPLAY);
     }
-    y += 62 + 8;
+    y += 78 + 8;
     // grafic
     tile(PAD, y, iw, 72);
     for (int i = 1; i < 6; i++) g.line(PAD + iw * i / 6, y + 6, PAD + iw * i / 6, y + 66, C(T::grid, 0.6f), 1);
@@ -233,8 +244,15 @@ void drawBarCards(float w, float h) {
     x += cw + 8;
     // retea
     head(x, T::I::wifi, T::cUp, tr(L"Rețea"));
-    g.text(L"↓ " + fmtRate(L.netRx), x + 56, y + 26, cw - 62, 22, 14, 700, C(T::cDown), 0, FT_DISPLAY);
-    g.text(L"↑ " + fmtRate(L.netTx), x + 56, y + 48, cw - 62, 22, 14, 700, C(T::cUp), 0, FT_DISPLAY);
+    wstring nt = netTopText();
+    if (nt.empty()) {
+        g.text(L"↓ " + fmtRate(L.netRx), x + 56, y + 26, cw - 62, 22, 14, 700, C(T::cDown), 0, FT_DISPLAY);
+        g.text(L"↑ " + fmtRate(L.netTx), x + 56, y + 46, cw - 62, 22, 14, 700, C(T::cUp), 0, FT_DISPLAY);
+    } else {  // cu programul dedesubt, vitezele urca si se strang putin
+        g.text(L"↓ " + fmtRate(L.netRx), x + 56, y + 23, cw - 62, 18, 13, 700, C(T::cDown), 0, FT_DISPLAY);
+        g.text(L"↑ " + fmtRate(L.netTx), x + 56, y + 39, cw - 62, 18, 13, 700, C(T::cUp), 0, FT_DISPLAY);
+    }
+    if (!nt.empty()) g.text(nt, x + 10, y + ch - 20, cw - 16, 16, T::fsTiny, 500, C(T::muted));
 }
 void drawBarMini(float w, float h) {
     auto& L = g_sens.live; auto& gp = L.gpu;
@@ -304,6 +322,7 @@ void drawSeparate(int k, float w, float h) {
             break;
         case W_NET:
             sepHeader(w, T::I::wifi, tr(L"Rețea"), T::cUp);
+            if (wstring nt = netTopText(); !nt.empty()) g.text(nt, PAD + 90, 12, iw - 90, 28, T::fsTiny, 500, C(T::muted), AL_R);
             g.text(L"↓ " + fmtRate(L.netRx), PAD, 46, iw / 2, 22, T::fsBody, 700, C(T::cDown), 0, FT_DISPLAY);
             g.text(L"↑ " + fmtRate(L.netTx), PAD + iw / 2, 46, iw / 2, 22, T::fsBody, 700, C(T::cUp), AL_R, FT_DISPLAY);
             miniChart(PAD, 76, iw, h - 76 - 10, H_RX, T::cDown, H_TX, T::cUp, 0);
@@ -484,6 +503,7 @@ void widgetsToggle() {
     widgetsHidden = !widgetsHidden;
     for (auto& w : wd) if (w.h) ShowWindow(w.h, widgetsHidden ? SW_HIDE : SW_SHOWNOACTIVATE);
     if (!widgetsHidden) widgetsUpdate();
+    netWant();
 }
 
 void widgetsDestroy() {
@@ -499,6 +519,7 @@ void widgetsApply() {
         case WM_SEPARATE: for (int k = W_SEP_FIRST; k < W_SEP_END; k++) if (g_set.sep[k]) createWidget(k); break;
     }
     if (g_set.widgetMode == WM_OFF && dcrt) { g.unbind(); dcrt->Release(); dcrt = nullptr; }
+    netWant();
 }
 
 void widgetsUpdate() {

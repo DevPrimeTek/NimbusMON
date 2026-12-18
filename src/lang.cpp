@@ -531,6 +531,10 @@ const Tr TABLE[] = {
     {L"Se descarcă… %d%%", L"Downloading… %d%%", L"Загрузка… %d%%"},
     {L"Se instalează…", L"Installing…", L"Установка…"},
     {L"N-a reușit, deschide pagina", L"Failed, open the page", L"Не удалось, открыть страницу"},
+    {L"Top procese", L"Top processes", L"Топ процессов"},
+    {L"activ %.0f%%", L"active %.0f%%", L"активен %.0f%%"},
+    {L"Traficul pe program se vede doar când NimbusMON rulează ca administrator.", L"Traffic per program is shown only when NimbusMON runs as administrator.", L"Трафик по программам виден, только когда NimbusMON запущен от имени администратора."},
+    {L"Niciun program nu folosește rețeaua acum.", L"No program is using the network right now.", L"Сейчас ни одна программа не использует сеть."},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];

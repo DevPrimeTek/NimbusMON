@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.0
+
+- Network per program in the widgets: the Panel, Band with cards and separate Network widgets show which program uses the network the most right now ("program · speed"), when it is above about 50 KB/s; it stays a few seconds after it drops. The Panel also shows how busy the disk is ("active 4%"). The compact band has no room and is unchanged.
+- Overview: the bottom card is now "Top processes", with a CPU | Network switch. Network lists the programs using the network now, with download and upload speeds.
+- Both need NimbusMON to run as administrator (the same Windows source as Resource Monitor); without it the widgets stay as before and the Network list says so. The source runs only while the widgets show the network, the Network list is open or the Processes tab is open.
+
 ## 1.15.0
 
 - Updates from inside the app: once a day (a minute after start, then every 24 hours) NimbusMON asks GitHub which version is the latest, with a single HTTPS request that carries no data about you. When a newer one exists, a notification says so, once per version. In Settings > Application, "Version x.y.z" has a button: "Check now", then "Update to x.y.z", which downloads the installer from the GitHub release, checks its SHA-256 against the SHA256SUMS.txt published with it, and runs it; the installer closes NimbusMON, replaces it and starts it again. The portable version opens the download page instead. The daily check can be turned off ("Check for updates daily"). The About page uses the same button.
@@ -104,7 +110,6 @@ Candidates for the next versions, most useful first. Nothing here is promised; t
 
 - FPS in gaming sessions: average and 1% low frames per second for each session, from the same Windows source PresentMon uses (needs administrator, like the Network column).
 - Export history: save the 24-hour or 7-day charts as a CSV file.
-- Network in the widgets and on the Overview tab: which program uses the network the most right now (as administrator).
 
 Still to check by hand on a real machine (built and tested in an isolated copy, but not used for real yet):
 
