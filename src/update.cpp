@@ -1,5 +1,7 @@
 // Verificarea de actualizari: o data pe zi (si la cerere, din Setari) intreaba GitHub care e ultima versiune publicata.
-// O singura cerere HTTPS catre api.github.com, fara date despre utilizator (doar numele si versiunea aplicatiei, ca User-Agent).
+// Cereri HTTPS catre api.github.com, fara date despre utilizator (doar numele si versiunea aplicatiei, ca User-Agent):
+// intai depozitul public de release-uri (NIMBUS_RELEASES_REPO, tag-uri "NimbusMON-v<x.y.z>"), apoi depozitul aplicatiei.
+// Varianta Microsoft Store (NIMBUS_STORE) nu face nicio cerere: o actualizeaza Store-ul.
 // Rezultatul ajunge la fereastra ascunsa prin WM_APP_UPD (wParam = versiunea gasita sau 0, lParam = 1 daca a fost cerut de mana).
 #include "app.h"
 #include <winhttp.h>
@@ -7,6 +9,7 @@
 #include <shlobj.h>
 #include <shellapi.h>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #pragma comment(lib, "bcrypt.lib")
 
@@ -15,35 +18,75 @@ std::atomic<int> g_updProg{0};
 int g_updVer = 0;
 
 namespace {
+std::atomic<bool> updBridge{false};  // ultima versiune gasita vine din depozitul public de release-uri (NIMBUS_RELEASES_REPO)
+
+// GET https://api.github.com<cale>; intoarce codul HTTP (0 = fara raspuns); body = raspunsul (cel mult cap octeti) daca e 200
+DWORD apiGet(const wchar_t* path, std::string& body, size_t cap) {
+    DWORD code = 0;
+    HINTERNET s = WinHttpOpen(L"NimbusMON/" NM_VERSION_W, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (!s) return 0;
+    WinHttpSetTimeouts(s, 5000, 5000, 10000, 10000);
+    HINTERNET c = WinHttpConnect(s, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
+    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
+    if (r && WinHttpSendRequest(r, L"Accept: application/vnd.github+json\r\n", (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+        WinHttpReceiveResponse(r, nullptr)) {
+        DWORD sz = sizeof code;
+        WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &sz, WINHTTP_NO_HEADER_INDEX);
+        char tmp[4096];
+        DWORD n = 0;
+        while (code == 200 && body.size() < cap && WinHttpReadData(r, tmp, sizeof tmp, &n) && n) body.append(tmp, n);
+    }
+    if (r) WinHttpCloseHandle(r);
+    if (c) WinHttpCloseHandle(c);
+    WinHttpCloseHandle(s);
+    return code;
+}
+// versiunea din valoarea care incepe la ghilimelele de la p, daca incepe cu pre ("v" sau "NimbusMON-v"); 0 altfel
+int tagVer(const std::string& b, size_t p, const char* pre) {
+    size_t n = strlen(pre);
+    if (p == std::string::npos || b.compare(p + 1, n, pre)) return 0;
+    int a = 0, bb = 0, c = 0;
+    if (sscanf_s(b.c_str() + p + 1 + n, "%d.%d.%d", &a, &bb, &c) == 3 && a >= 0 && bb >= 0 && c >= 0 && bb < 100 && c < 100) return updVerNum(a, bb, c);
+    return 0;
+}
+// cheia key (cu ghilimele) are valoarea true intre from si to
+bool jsonTrue(const std::string& b, size_t from, size_t to, const char* key) {
+    size_t p = b.find(key, from);
+    if (p == std::string::npos || p >= to) return false;
+    p = b.find(':', p);
+    if (p == std::string::npos || p >= to) return false;
+    p = b.find_first_not_of(" \t\r\n", p + 1);
+    return p != std::string::npos && !b.compare(p, 4, "true");
+}
+
 DWORD WINAPI updThread(void* manual) {
     int ver = 0;
-    HINTERNET s = WinHttpOpen(L"NimbusMON/" NM_VERSION_W, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (s) {
-        WinHttpSetTimeouts(s, 5000, 5000, 10000, 10000);
-        HINTERNET c = WinHttpConnect(s, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
-        HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", L"/repos/DevPrimeTek/NimbusMON/releases/latest", nullptr, WINHTTP_NO_REFERER,
-                                             WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)
-                        : nullptr;
-        if (r && WinHttpSendRequest(r, L"Accept: application/vnd.github+json\r\n", (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
-            WinHttpReceiveResponse(r, nullptr)) {
-            DWORD code = 0, sz = sizeof code;
-            WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &sz, WINHTTP_NO_HEADER_INDEX);
-            std::string body;
-            char tmp[4096];
-            DWORD n = 0;
-            while (body.size() < 256 * 1024 && WinHttpReadData(r, tmp, sizeof tmp, &n) && n) body.append(tmp, n);
-            size_t p = code == 200 ? body.find("\"tag_name\"") : std::string::npos;
-            if (p != std::string::npos) {
-                p = body.find('"', body.find(':', p));
-                int a = 0, b = 0, c2 = 0;
-                if (p != std::string::npos && sscanf_s(body.c_str() + p + 1, "v%d.%d.%d", &a, &b, &c2) == 3 && a >= 0 && b >= 0 && c2 >= 0 && b < 100 && c2 < 100)
-                    ver = updVerNum(a, b, c2);
-            }
-        }
-        if (r) WinHttpCloseHandle(r);
-        if (c) WinHttpCloseHandle(c);
-        WinHttpCloseHandle(s);
+    bool bridge = false;
+    std::string body;
+    // 1) depozitul public de release-uri: cel mai nou release publicat (nu ciorna, nu pre-release) cu tag-ul "NimbusMON-v<x.y.z>"
+    DWORD c1 = apiGet(L"/repos/" NIMBUS_RELEASES_REPO "/releases?per_page=30", body, 2 * 1024 * 1024);
+    for (size_t p = body.find("\"tag_name\""); p != std::string::npos;) {
+        size_t next = body.find("\"tag_name\"", p + 10), end = next == std::string::npos ? body.size() : next;
+        size_t q = body.find(':', p);
+        int v = tagVer(body, q == std::string::npos ? q : body.find('"', q), "NimbusMON-v");
+        if (v > ver && !jsonTrue(body, p, end, "\"draft\"") && !jsonTrue(body, p, end, "\"prerelease\"")) ver = v;
+        p = next;
     }
+    bridge = ver > 0;
+    // 2) depozitul aplicatiei, cat timp e public
+    DWORD c2 = 0;
+    if (!ver) {
+        body.clear();
+        c2 = apiGet(L"/repos/DevPrimeTek/NimbusMON/releases/latest", body, 256 * 1024);
+        size_t p = body.find("\"tag_name\"");
+        if (p != std::string::npos) {
+            size_t q = body.find(':', p);
+            ver = tagVer(body, q == std::string::npos ? q : body.find('"', q), "v");
+        }
+    }
+    // niciun depozit nu are release-uri (404, de ex. depozitul aplicatiei a devenit privat): nimic nou, fara eroare
+    if (!ver && c1 == 404 && c2 == 404) ver = UPD_CUR;
+    updBridge = bridge;
     PostMessageW(g_host, WM_APP_UPD, (WPARAM)ver, manual ? 1 : 0);
     return 0;
 }
@@ -97,7 +140,8 @@ wstring tempDir() { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); return t; }
 // descarca SHA256SUMS.txt si instalatorul versiunii noi, compara amprenta si porneste instalatorul
 DWORD WINAPI dlThread(void* pv) {
     int ver = (int)(intptr_t)pv;
-    wstring vt = updVerText(ver), base = L"/DevPrimeTek/NimbusMON/releases/download/v" + vt + L"/";
+    wstring vt = updVerText(ver);
+    wstring base = updBridge ? L"/" NIMBUS_RELEASES_REPO "/releases/download/NimbusMON-v" + vt + L"/" : L"/DevPrimeTek/NimbusMON/releases/download/v" + vt + L"/";
     std::string file = "NimbusMON-Setup-";
     for (wchar_t ch : vt) file += (char)ch;  // doar cifre si puncte
     file += ".exe";
@@ -142,8 +186,13 @@ bool updInstalled() {
     CoTaskMemFree(pf);
     return !dir.empty() && !_wcsicmp(self, dir.c_str());
 }
+std::wstring updPageUrl() {
+    if (updBridge && g_updVer) return L"https://github.com/" NIMBUS_RELEASES_REPO "/releases/tag/NimbusMON-v" + updVerText(g_updVer);
+    return NM_RELEASES_URL;
+}
 void updInstall() {
-    if (!updInstalled()) { ShellExecuteW(nullptr, L"open", NM_RELEASES_URL, nullptr, nullptr, SW_SHOWNORMAL); return; }  // varianta portabila
+    if (kStore) return;  // Microsoft Store actualizeaza aplicatia
+    if (!updInstalled()) { ShellExecuteW(nullptr, L"open", updPageUrl().c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }  // varianta portabila
     int st = g_updState.load();
     if (st == UPD_DOWNLOADING || st == UPD_INSTALLING || g_updVer <= UPD_CUR) return;
     g_updState = UPD_DOWNLOADING;
@@ -163,6 +212,7 @@ void updCleanup() {
 }
 
 void updStart(bool manual) {
+    if (kStore) return;  // varianta Store: nicio cerere spre GitHub
     int st = g_updState.load();
     if (st == UPD_CHECKING || st == UPD_DOWNLOADING || st == UPD_INSTALLING) return;
     g_updState = UPD_CHECKING;

@@ -7,6 +7,14 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <map>
+#ifdef NIMBUS_STORE
+#include <roapi.h>
+#include <wrl/client.h>
+#include <wrl/wrappers/corewrappers.h>
+#include <windows.applicationmodel.h>
+#include <windows.applicationmodel.activation.h>
+#pragma comment(lib, "runtimeobject.lib")
+#endif
 
 Settings g_set;
 std::vector<AlertRec> g_alerts;
@@ -277,7 +285,7 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 static uint64_t lastTry = 0;
                 uint64_t now = GetTickCount64();
                 int hNow = (int)(time(nullptr) / 3600);
-                if (g_set.updCheck && g_updState != UPD_CHECKING && now - g_sens.startedTick > 60000 && (!lastTry || now - lastTry >= 3600000) &&
+                if (!kStore && g_set.updCheck && g_updState != UPD_CHECKING && now - g_sens.startedTick > 60000 && (!lastTry || now - lastTry >= 3600000) &&
                     hNow - g_set.updLastH >= 24) {
                     lastTry = now;
                     updStart(false);
@@ -329,7 +337,7 @@ LRESULT CALLBACK hostProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             switch (LOWORD(lp)) {
                 case WM_LBUTTONUP: case NIN_SELECT: case NIN_KEYSELECT: showMain(); break;
                 case NIN_BALLOONUSERCLICK:
-                    if (notifyTab == TAB_UPDATE) { if (updInstalled()) showMain(TAB_SETTINGS); else ShellExecuteW(nullptr, L"open", NM_RELEASES_URL, nullptr, nullptr, SW_SHOWNORMAL); }
+                    if (notifyTab == TAB_UPDATE) { if (updInstalled()) showMain(TAB_SETTINGS); else ShellExecuteW(nullptr, L"open", updPageUrl().c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
                     else showMain(notifyTab);
                     notifyTab = -1;
                     break;
@@ -467,17 +475,42 @@ void quitApp() {
 }
 
 void relaunchAdmin() {
+    if (kStore) return;  // versiunea din Microsoft Store ruleaza fara drepturi de administrator
     wstring exe = exePath();
     SHELLEXECUTEINFOW se{sizeof se};
     se.lpVerb = L"runas"; se.lpFile = exe.c_str(); se.lpParameters = L"/elevated"; se.nShow = SW_SHOWNORMAL;
     if (ShellExecuteExW(&se)) quitApp();
 }
 
+#ifdef NIMBUS_STORE
+// Pachetul Store porneste cu Windows prin sarcina de pornire (Setari Windows > Aplicatii > Pornire), fara argumente:
+// o recunoastem ca sa pornim doar in tray, ca vechiul "/tray" din cheia Run.
+bool startedByStartupTask() {
+    namespace AM = ABI::Windows::ApplicationModel;
+    bool r = false;
+    HRESULT hr = RoInitialize(RO_INIT_SINGLETHREADED);
+    {
+        Microsoft::WRL::ComPtr<AM::IAppInstanceStatics> st;
+        Microsoft::WRL::ComPtr<AM::Activation::IActivatedEventArgs> args;
+        AM::Activation::ActivationKind kind;
+        if (SUCCEEDED(RoGetActivationFactory(Microsoft::WRL::Wrappers::HStringReference(L"Windows.ApplicationModel.AppInstance").Get(),
+                                             IID_PPV_ARGS(st.GetAddressOf()))) &&
+            SUCCEEDED(st->GetActivatedEventArgs(args.GetAddressOf())) && args && SUCCEEDED(args->get_Kind(&kind)))
+            r = (int)kind == 1020;  // ActivationKind::StartupTask
+    }
+    if (SUCCEEDED(hr)) RoUninitialize();
+    return r;
+}
+#endif
+
 // =================================================================== WinMain
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR cmd, int) {
     g_inst = inst;
     if (const wchar_t* nvArg = wcsstr(cmd, L"/nvml ")) return nvmlHelperMain((DWORD)_wtoi(nvArg + 6));
     bool trayOnly = wcsstr(cmd, L"/tray") != nullptr;
+#ifdef NIMBUS_STORE
+    if (!trayOnly) trayOnly = startedByStartupTask();
+#endif
     bool elevated = wcsstr(cmd, L"/elevated") != nullptr;
 
     HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Local\\NimbusMON.SingleInstance");

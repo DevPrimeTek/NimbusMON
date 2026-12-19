@@ -5,6 +5,17 @@
 
 #define APP_NAME L"NimbusMON"
 
+// Varianta pentru Microsoft Store (build.bat store => /DNIMBUS_STORE): fara auto-actualizare, fara cheia Run,
+// fara butonul Administrator. Store-ul semneaza si actualizeaza pachetul.
+#ifdef NIMBUS_STORE
+constexpr bool kStore = true;
+#else
+constexpr bool kStore = false;
+#endif
+// varianta de pe GitHub arata butonul spre Microsoft Store doar cand NIMBUS_STORE_ID (version.h) e completat
+constexpr bool kStoreLink = !kStore && sizeof(NIMBUS_STORE_ID) > 1;
+#define NIMBUS_STORE_URL L"ms-windows-store://pdp/?ProductId=" NIMBUS_STORE_ID
+
 // moduri widget (valorile raman stabile in settings.ini)
 enum WidgetMode { WM_COMPACT = 0, WM_SEPARATE = 1, WM_OFF = 2, WM_BAR_CARD = 3, WM_BAR_MINI = 4, WM_MODES };
 // W_COMPACT = panoul vertical; W_CPU..W_STOR = widget-uri separate; W_BAR = banda orizontala (card / compact)
@@ -52,6 +63,7 @@ bool updInstalled();    // aplicatia ruleaza din dosarul instalatorului (altfel 
 void updCleanup();      // sterge instalatoarele descarcate ramase in %TEMP%
 std::wstring updVerText(int v);
 #define NM_RELEASES_URL L"" NM_URL "/releases/latest"
+std::wstring updPageUrl();  // pagina release-ului gasit (depozitul public de release-uri sau cel al aplicatiei)
 void notifyAlert(const std::wstring& key, const std::wstring& title, const std::wstring& text);  // notificare + istoric (daca sunt pornite)
 extern HINSTANCE g_inst;
 extern HWND g_host;  // fereastra ascunsa (tray + mesaje)

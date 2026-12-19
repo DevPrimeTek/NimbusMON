@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.0
+
+- Ready for the Microsoft Store: `build.bat store` builds a Store version and `tools/release.ps1 -Store` packs it as `NimbusMON-x.y.z.msix` (unsigned; the Store signs it), also built by GitHub Actions. The Store version does not check GitHub for updates (the Store updates it), does not use the Run registry key (start with Windows is turned on in Windows Settings › Apps › Startup, and then it starts in the tray as before), and runs without administrator rights: there is no Administrator button, and where traffic per program, game FPS or disk wear would appear, a short line says the Store version runs without them. About shows "Microsoft Store" next to the version. The Store texts, privacy policy, age rating answers and notes for Microsoft's testers are in `docs/store/`.
+- Updates in the GitHub version: the check first looks at the public releases repository (DevPrimeTek/Nimbus-releases, tags "NimbusMON-v1.21.0"), then at NimbusMON's own repository; when neither has releases it means no update, without an error. The installer is still checked against SHA256SUMS.txt. Once the Store ID is filled in (after the Store approves the app), the GitHub version shows a "Get it from Microsoft Store" button in About and next to the update check.
+- README: the privacy section now lists every network use (the Network tab's ping, LibreHardwareMonitor on 127.0.0.1, the update check).
+
 ## 1.20.0
 
 - New Network tab: ping to the internet (1.1.1.1 by default; 8.8.8.8, 9.9.9.9 or off) and to your router once a second, packet loss in the last minute, charts for ping and traffic (5 min, 24 h, 7 days), the adapter, link speed, local IP, router and DNS. Comparing the two pings it says where a problem is: between the PC and the router (Wi-Fi, cable) or at the internet provider. On Wi-Fi it shows the signal, band, channel and Wi-Fi standard when Windows location is allowed (Windows 11 24H2 hides them otherwise; a button opens the setting, and NimbusMON never triggers the location prompt).

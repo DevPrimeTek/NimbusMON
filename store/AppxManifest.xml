@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Manifestul pachetului MSIX pentru Microsoft Store. Sablon: tools/release.ps1 -Store inlocuieste
+  {{IDENTITY_NAME}} {{PUBLISHER}} {{PUBLISHER_DISPLAY}} (din store/identity.json) si {{VERSION}} (x.y.z.0, din src/version.h).
+  Doar runFullTrust (aplicatie desktop Win32 clasica): fara allowElevation, fara servicii, fara alte capabilitati.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity Name="{{IDENTITY_NAME}}" Publisher="{{PUBLISHER}}" Version="{{VERSION}}" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>NimbusMON</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_DISPLAY}}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Lightweight hardware monitor for Windows: temperatures, load, disk health, network and desktop widgets.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="ro-RO" />
+    <Resource Language="en-US" />
+    <Resource Language="ru-RU" />
+  </Resources>
+
+  <Applications>
+    <Application Id="NimbusMON" Executable="NimbusMON.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="NimbusMON"
+        Description="Lightweight hardware monitor for Windows"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square71x71Logo="Assets\Square71x71Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- apare in Setari Windows > Aplicatii > Pornire; oprita pana o porneste utilizatorul -->
+        <desktop:Extension Category="windows.startupTask" Executable="NimbusMON.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="NimbusMON" Enabled="false" DisplayName="NimbusMON" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
