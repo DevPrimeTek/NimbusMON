@@ -60,9 +60,11 @@ for disk wear and power-on hours (S.M.A.R.T. / NVMe).
 
 ### Privacy
 
-NimbusMON has no telemetry, no account, and does not update itself. Its only network connection is
-to `127.0.0.1:8085`, to read LibreHardwareMonitor if you run it on the same PC. Settings are stored
-in `%APPDATA%\NimbusMON\settings.ini`.
+NimbusMON has no telemetry and no account, and sends no data about you. It uses the network only to ping
+the internet and your router once a second in the Network tab (1.1.1.1 by default; can be turned off), to read
+LibreHardwareMonitor from `127.0.0.1:8085` if you run it on the same PC, and, in the GitHub version, to ask
+GitHub once a day whether a new version exists (can be turned off). The Microsoft Store version does not contact
+GitHub. Settings are stored in `%APPDATA%\NimbusMON\settings.ini`. Full policy: [docs/store/privacy.md](docs/store/privacy.md).
 
 ### Build from source
 
@@ -71,7 +73,9 @@ You need Visual Studio 2022 or the Build Tools, with the **Desktop development w
 ```bat
 build.bat            :: build\NimbusMON.exe
 build.bat setup      :: also build\NimbusMON-Setup.exe
+build.bat store      :: build\store\NimbusMON.exe, the Microsoft Store flavour
 pwsh tools/release.ps1   :: dist\ : installer, portable zip, SHA256SUMS.txt
+pwsh tools/release.ps1 -Store   :: dist\NimbusMON-x.y.z.msix (docs/store/README.md)
 ```
 
 GitHub Actions builds every push. Pushing a `v*` tag (for example `v1.0.0`) publishes a release
@@ -129,9 +133,12 @@ pentru uzura și orele de funcționare ale discurilor (S.M.A.R.T. / NVMe).
 
 ### Confidențialitate
 
-NimbusMON nu are telemetrie, nu cere cont și nu se actualizează singur. Singura conexiune de rețea
-e spre `127.0.0.1:8085`, ca să citească LibreHardwareMonitor de pe același PC. Setările stau în
-`%APPDATA%\NimbusMON\settings.ini`.
+NimbusMON nu are telemetrie, nu cere cont și nu trimite date despre tine. Folosește rețeaua doar ca să
+trimită un ping la internet și la router o dată pe secundă, în tabul Rețea (1.1.1.1 implicit; se poate opri), ca
+să citească LibreHardwareMonitor de pe `127.0.0.1:8085`, dacă îl rulezi pe același PC, și, în versiunea de pe
+GitHub, ca să întrebe GitHub o dată pe zi dacă există o versiune nouă (se poate opri). Versiunea din Microsoft
+Store nu contactează GitHub. Setările stau în `%APPDATA%\NimbusMON\settings.ini`. Politica completă:
+[docs/store/privacy.md](docs/store/privacy.md).
 
 ### Licență
 
