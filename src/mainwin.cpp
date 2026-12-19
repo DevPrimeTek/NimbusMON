@@ -501,7 +501,7 @@ wstring updLabel() {
 }
 void updAction(int us) {
     if (us == UPD_NEWER) updInstall();
-    else if (us == UPD_DLFAIL) openShell(NM_RELEASES_URL);
+    else if (us == UPD_DLFAIL) openShell(updPageUrl().c_str());
     else updStart(true);
 }
 
@@ -914,7 +914,8 @@ float drawOverview(float x, float y, float w, float h) {
         }
         if (pr.empty()) g.text(tr(L"se colectează…"), px + PAD, yy, c3, 24, T::fsSmall, 400, C(T::muted));
     } else if (!isAdmin()) {
-        g.text(tr(L"Traficul pe program se vede doar când NimbusMON rulează ca administrator."), px + PAD, yy, c3 - 2 * PAD, 60, T::fsSmall, 400, C(T::muted), TX_WRAP);
+        g.text(kStore ? tr(L"Traficul pe program are nevoie de drepturi de administrator; versiunea din Microsoft Store rulează fără ele.") : tr(L"Traficul pe program se vede doar când NimbusMON rulează ca administrator."),
+               px + PAD, yy, c3 - 2 * PAD, 60, T::fsSmall, 400, C(T::muted), TX_WRAP);
     } else {
         // programele care folosesc reteaua acum, dupa viteza totala; coloane descarcat / incarcat
         pr.erase(std::remove_if(pr.begin(), pr.end(), [](const ProcRow& p) { return std::isnan(p.netRx) || p.netRx + p.netTx < 1024; }), pr.end());
@@ -967,7 +968,7 @@ void drawRamTop(float x, float y, float w, float h) {
         col = T::ok;
     } else {
         msg = tr(L"Golește memoria nefolosită a programelor din fundal. Programul activ, jocurile și programele mari care lucrează nu sunt atinse.");
-        if (!isAdmin()) msg += wstring(L" ") + tr(L"Ca administrator golește și cache-ul din memorie.");
+        if (!isAdmin() && !kStore) msg += wstring(L" ") + tr(L"Ca administrator golește și cache-ul din memorie.");
     }
     g.text(msg, rx, y + 56, rw, h - 56 - 10, T::fsSmall, 400, C(col), AL_L | TX_WRAP | TX_TOP);
 }
@@ -1274,7 +1275,8 @@ float drawStorage(float x, float y, float w, float h) {
     for (auto& d : disks) anyHealth |= d.healthRead;
     if (g_sens.disksReady && !anyHealth) {
         float tw0 = g.textW(st0, T::fsTitle, 700);
-        g.text(tr(L"Uzura și orele de funcționare se citesc doar ca Administrator. HDD-urile SATA arată doar temperatura."),
+        g.text(kStore ? tr(L"Uzura și orele de funcționare au nevoie de drepturi de administrator; versiunea din Microsoft Store rulează fără ele. HDD-urile SATA arată doar temperatura.")
+                      : tr(L"Uzura și orele de funcționare se citesc doar ca Administrator. HDD-urile SATA arată doar temperatura."),
                x + PAD + tw0 + 18, y + PAD - 2, w - 2 * PAD - tw0 - 18 - 186, 22, T::fsSmall, 400, C(T::warn));
     }
     float iw = w - 2 * PAD - 48;
@@ -1469,7 +1471,7 @@ float drawNet(float x, float y, float w, float h) {
         g.text(tr(L"Cel mai mult acum"), tx + PAD, yy, tw - 2 * PAD, 18, T::fsSmall, 400, C(T::muted));
         yy += 20;
         wstring who = !g_sens.netTopName.empty() ? g_sens.netTopName + L"  ·  " + fmtRate(g_sens.netTopRate)
-                    : isAdmin() ? wstring(tr(L"nimic important")) : wstring(tr(L"doar ca administrator"));
+                    : isAdmin() ? wstring(tr(L"nimic important")) : kStore ? wstring(L"—") : wstring(tr(L"doar ca administrator"));
         g.text(who, tx + PAD, yy, tw - 2 * PAD, 22, T::fsBody, 600, C(g_sens.netTopName.empty() ? T::muted : T::text));
     }
     return y + hk;
@@ -1607,7 +1609,7 @@ float drawProcs(float x, float y, float w, float h) {
         if (i == 4 && !netOk) {  // fara administrator: iconita langa "Retea", explicatia la mouse (nu incape in antet in RU)
             float tw = g.textW(t, T::fsSmall, 700);
             g.icon(T::I::info, hx + cwid[i] * iw - tw - 20, y + 8, 16, 32, 12, C(T::warn));
-            tipAdd(hx, y + 8, cwid[i] * iw, 32, tr(L"Traficul pe program se vede doar când NimbusMON rulează ca administrator."));
+            tipAdd(hx, y + 8, cwid[i] * iw, 32, kStore ? tr(L"Traficul pe program are nevoie de drepturi de administrator; versiunea din Microsoft Store rulează fără ele.") : tr(L"Traficul pe program se vede doar când NimbusMON rulează ca administrator."));
         }
     }
     float ly = y + 44, lh = th - 44 - 8;
@@ -1665,7 +1667,7 @@ float gameCard(float x, float y, float w, const GameSession& s, bool live) {
         g.text(std::isnan(fn) ? wstring(L"FPS") : F(tr(L"FPS · acum %.0f"), fn), fx, my, cw - 8, 18, T::fsSmall, 400, C(T::muted));
         uint32_t fc = std::isnan(s.fpsAvg) ? T::muted : s.fpsAvg < 30 ? T::bad : s.fpsAvg < 50 ? T::warn : T::text;
         g.text(std::isnan(s.fpsAvg) ? wstring(L"—") : F(L"%.0f", s.fpsAvg), fx, my + 18, cw - 8, 30, T::fsBig - 6, 700, C(fc), 0, FT_DISPLAY);
-        wstring sub = !std::isnan(s.fpsLow) ? F(L"1%% low %.0f", s.fpsLow) : live && !isAdmin() ? wstring(tr(L"ca administrator")) : wstring();
+        wstring sub = !std::isnan(s.fpsLow) ? F(L"1%% low %.0f", s.fpsLow) : live && !isAdmin() && !kStore ? wstring(tr(L"ca administrator")) : wstring();
         g.text(sub, fx, my + 48, cw - 8, 18, T::fsSmall, 400, C(T::muted));
     }
     for (int i = 0; i < 6; i++) {
@@ -1981,27 +1983,35 @@ float drawAbout(float x, float y, float w, float) {
     const float BH = 34;
 
     // antet: logo, nume, versiune, descriere scurta, legaturi
-    float h = 148;
+    // legaturile: butoane de actiune, unul sub altul, aliniate la dreapta (Store: fara Actualizari; GitHub: + Microsoft Store daca are ID)
+    int us = g_updState.load();
+    bool upd = us == UPD_NEWER || us == UPD_DOWNLOADING || us == UPD_INSTALLING || us == UPD_DLFAIL;
+    wstring l1 = L"GitHub", l2 = upd ? updLabel() : wstring(tr(L"Actualizări")), l3 = tr(L"Raportează"), l4 = tr(L"Instalează din Microsoft Store");
+    float lkw = std::max({btnW(l1, T::I::globe), kStore ? 0.f : btnW(l2, T::I::sync), btnW(l3, T::I::warning), kStoreLink ? btnW(l4, T::I::apps) : 0.f});
+    const int nb = 2 + (kStore ? 0 : 1) + (kStoreLink ? 1 : 0);
+    float h = std::max(148.f, nb * 34 + (nb - 1) * 6 + 2 * PAD);
     card(x, y, w, h);
     float ls = 88, lx = x + PAD + 8, ly = y + (h - ls) / 2;
     g.fill(lx, ly, ls, ls, C(0x050E1E), ls * 0.22f);
     g.logo(lx + ls * 0.2f, ly + ls * 0.2f, ls * 0.6f, 0xFFFFFF, true, 0x050E1E);
-    // legaturile: butoane de actiune, unul sub altul, aliniate la dreapta
-    int us = g_updState.load();
-    bool upd = us == UPD_NEWER || us == UPD_DOWNLOADING || us == UPD_INSTALLING || us == UPD_DLFAIL;
-    wstring l1 = L"GitHub", l2 = upd ? updLabel() : wstring(tr(L"Actualizări")), l3 = tr(L"Raportează");
-    float lkw = std::max({btnW(l1, T::I::globe), btnW(l2, T::I::sync), btnW(l3, T::I::warning)});
     float tx = lx + ls + 22, tw = w - (tx - x) - lkw - 3 * PAD;
     g.wordmark(tx, y + 20, 40, 28);
-    g.text(F(tr(L"Versiunea %s  ·  Windows 10 / 11 (x64)"), NM_VERSION_W), tx, y + 62, tw, 20, T::fsSmall, 600, C(T::brandText));
+    g.text(F(tr(L"Versiunea %s  ·  Windows 10 / 11 (x64)"), NM_VERSION_W) + (kStore ? L"  ·  Microsoft Store" : L""), tx, y + 62, tw, 20, T::fsSmall, 600,
+           C(T::brandText));
     g.text(tr(L"Monitor hardware nativ și ușor pentru Windows: temperaturi, încărcare, uzură și sănătatea discurilor, cu widget-uri pe desktop."),
            tx, y + 86, tw, 56, T::fsBody, 400, C(T::muted), TX_WRAP | TX_TOP);
     {
-        float bx = x + w - PAD - lkw, by = y + (h - 3 * 34 - 2 * 6) / 2;
+        float bx = x + w - PAD - lkw, by = y + (h - nb * 34 - (nb - 1) * 6) / 2;
         button(bx, by, lkw, 34, l1, [] { openShell(L"" NM_URL); }, BT_NORMAL, true, T::I::globe);
-        button(bx, by + 40, lkw, 34, l2, [us, upd] { if (upd) updAction(us); else openShell(NM_RELEASES_URL); }, us == UPD_NEWER ? BT_ACCENT : BT_NORMAL,
-               us != UPD_DOWNLOADING && us != UPD_INSTALLING, T::I::sync);
-        button(bx, by + 80, lkw, 34, l3, [] { openShell(L"" NM_URL "/issues"); }, BT_NORMAL, true, T::I::warning);
+        by += 40;
+        if (!kStore) {
+            button(bx, by, lkw, 34, l2, [us, upd] { if (upd) updAction(us); else openShell(updPageUrl().c_str()); }, us == UPD_NEWER ? BT_ACCENT : BT_NORMAL,
+                   us != UPD_DOWNLOADING && us != UPD_INSTALLING, T::I::sync);
+            by += 40;
+        }
+        button(bx, by, lkw, 34, l3, [] { openShell(L"" NM_URL "/issues"); }, BT_NORMAL, true, T::I::warning);
+        by += 40;
+        if (kStoreLink) button(bx, by, lkw, 34, l4, [] { openShell(NIMBUS_STORE_URL); }, BT_NORMAL, true, T::I::apps);
     }
     y += h + GAP;
 
@@ -2204,12 +2214,20 @@ float drawSettings(float x, float y, float w, float ah) {
     std::vector<SegItem> tt;
     for (int t : {80, 85, 90, 95})
         tt.push_back({F(L"%d °C", t), 0, -1, g_set.notifyTemp == t, [t] { g_set.notifyTemp = t; saveSettings(); }, g_set.notify});
-    SetRow L[3] = {tog(tr(L"Pornește cu Windows"), tr(L"Pornește în tray, doar cu widget-urile (fereastra se deschide la cerere)."), autostartEnabled(),
-                       [] { setAutostart(!autostartEnabled()); }),
+    // Store: pornirea cu Windows e sarcina de pornire a pachetului (o comuti din Setari Windows), fara verificarea de actualizari
+    const wstring swl = tr(L"Deschide Pornire");
+    const float swb = btnW(swl, T::I::power);
+    SetRow L[3] = {kStore ? SetRow{tr(L"Pornește cu Windows"), tr(L"Pornirea cu Windows: Setări Windows › Aplicații › Pornire."), SEG_H,
+                                   [swl, swb](float cx, float cy) {
+                                       button(cx, cy, swb, SEG_H, swl, [] { openShell(L"ms-settings:startupapps"); }, BT_NORMAL, true, T::I::power);
+                                   }, swb}
+                          : tog(tr(L"Pornește cu Windows"), tr(L"Pornește în tray, doar cu widget-urile (fereastra se deschide la cerere)."), autostartEnabled(),
+                                [] { setAutostart(!autostartEnabled()); }),
                    tog(tr(L"Notificări Windows la probleme"), tr(L"Temperatură mare, memorie plină, disc aproape plin, disc cu probleme, baterie descărcată, conexiune instabilă."), g_set.notify,
                        [] { g_set.notify = !g_set.notify; saveSettings(); }),
-                   tog(tr(L"Verifică actualizări zilnic"), tr(L"O dată pe zi întreabă GitHub dacă există o versiune nouă și te anunță printr-o notificare. Nu trimite date despre tine."),
-                       g_set.updCheck, [] { g_set.updCheck = !g_set.updCheck; saveSettings(); })};
+                   kStore ? SetRow{L"", L"", 0.f, [](float, float) {}, 0.f}
+                          : tog(tr(L"Verifică actualizări zilnic"), tr(L"O dată pe zi întreabă GitHub dacă există o versiune nouă și te anunță printr-o notificare. Nu trimite date despre tine."),
+                                g_set.updCheck, [] { g_set.updCheck = !g_set.updCheck; saveSettings(); })};
     const float rbw = std::max(segBarW(iv), segBarW(tt));  // cele doua bare din dreapta: aceeasi latime, segmente egale
     auto eqBar = [rbw](std::vector<SegItem> it, const wstring& nm, const wstring& hn) {
         return SetRow{nm, hn, SEG_H, [it, rbw](float cx, float cy) { segBar(cx, cy, it, rbw); }, rbw, true};
@@ -2219,13 +2237,19 @@ float drawSettings(float x, float y, float w, float ah) {
     wstring ul = updLabel();
     wchar_t uic = us == UPD_LATEST ? T::I::checkCircle : us == UPD_ERROR || us == UPD_DLFAIL ? T::I::warning : us == UPD_NEWER ? T::I::sync : T::I::refresh;
     float ubw = btnW(ul, uic);
+    // GitHub: langa buton, "Instalează din Microsoft Store" cand NIMBUS_STORE_ID e completat
+    const wstring sl = tr(L"Instalează din Microsoft Store");
+    const float sbw = kStoreLink ? btnW(sl, T::I::apps) : 0.f;
     SetRow R[3] = {eqBar(iv, tr(L"Interval de actualizare"), tr(L"Interval mai mare = consum și mai mic.")),
                    eqBar(tt, tr(L"Prag temperatură"), tr(L"Pentru procesor și placa video.")),
-                   SetRow{F(tr(L"Versiunea %s"), NM_VERSION_W), tr(L"Caută acum o versiune nouă pe GitHub."), SEG_H,
-                          [ul, uic, ubw, us](float cx, float cy) {
-                              button(cx, cy, ubw, SEG_H, ul, [us] { updAction(us); }, us == UPD_NEWER ? BT_ACCENT : BT_NORMAL,
-                                     us != UPD_CHECKING && us != UPD_DOWNLOADING && us != UPD_INSTALLING, uic);
-                          }, ubw}};
+                   kStore ? SetRow{F(tr(L"Versiunea %s"), NM_VERSION_W) + L"  ·  Microsoft Store", tr(L"Actualizările vin prin Microsoft Store."), 20.f,
+                                   [](float, float) {}, 0.f}
+                          : SetRow{F(tr(L"Versiunea %s"), NM_VERSION_W), tr(L"Caută acum o versiune nouă pe GitHub."), SEG_H,
+                                   [ul, uic, ubw, us, sl, sbw](float cx, float cy) {
+                                       button(cx, cy, ubw, SEG_H, ul, [us] { updAction(us); }, us == UPD_NEWER ? BT_ACCENT : BT_NORMAL,
+                                              us != UPD_CHECKING && us != UPD_DOWNLOADING && us != UPD_INSTALLING, uic);
+                                       if (kStoreLink) button(cx + ubw + 8, cy, sbw, SEG_H, sl, [] { openShell(NIMBUS_STORE_URL); }, BT_NORMAL, true, T::I::apps);
+                                   }, ubw + (kStoreLink ? 8 + sbw : 0.f)}};
     float rh[3], body3 = 0;
     for (int k = 0; k < 3; k++) {
         std::vector<SetRow> l{L[k]}, r{R[k]};
@@ -2313,7 +2337,9 @@ void paint() {
         float sy = H - 46 - 28 - 24 * (n - 1);
         // Administrator: acelasi loc in NimbusMON si NimbusCHK (deasupra starii rapide)
         float ay = sy - 12 - 36;
-        if (!isAdmin()) {
+        if (!isAdmin() && kStore) {
+            // versiunea din Microsoft Store ruleaza fara drepturi de administrator: fara buton
+        } else if (!isAdmin()) {
             bool hv = region(14, ay, sw - 28, 36, [] { relaunchAdmin(); });
             g.fill(14, ay, sw - 28, 36, C(T::warn, hv ? 0.16f : 0.06f), 9);
             g.stroke(14.5f, ay + .5f, sw - 29, 35, C(T::warn, 0.5f), 9, 1);

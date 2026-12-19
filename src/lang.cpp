@@ -588,6 +588,13 @@ const Tr TABLE[] = {
     {L"ping %s", L"ping %s", L"пинг %s"},
     {L"semnal ascuns de Windows", L"signal hidden by Windows", L"сигнал скрыт Windows"},
     {L"în ultimul minut", L"in the last minute", L"за минуту"},
+    // ---- 1.21: Microsoft Store
+    {L"Pornirea cu Windows: Setări Windows › Aplicații › Pornire.", L"Start with Windows: Windows Settings › Apps › Startup.", L"Автозапуск: Параметры Windows › Приложения › Автозагрузка."},
+    {L"Deschide Pornire", L"Open Startup", L"Открыть автозагрузку"},
+    {L"Actualizările vin prin Microsoft Store.", L"Updates come through the Microsoft Store.", L"Обновления приходят через Microsoft Store."},
+    {L"Instalează din Microsoft Store", L"Get it from Microsoft Store", L"Установить из Microsoft Store"},
+    {L"Traficul pe program are nevoie de drepturi de administrator; versiunea din Microsoft Store rulează fără ele.", L"Traffic per program needs administrator rights; the Microsoft Store version runs without them.", L"Для трафика по программам нужны права администратора; версия из Microsoft Store работает без них."},
+    {L"Uzura și orele de funcționare au nevoie de drepturi de administrator; versiunea din Microsoft Store rulează fără ele. HDD-urile SATA arată doar temperatura.", L"Wear and power-on hours need administrator rights; the Microsoft Store version runs without them. SATA HDDs show temperature only.", L"Для износа и наработки нужны права администратора; версия из Microsoft Store работает без них. SATA HDD показывают только температуру."},
 };
 // clang-format on
 constexpr int N = sizeof TABLE / sizeof TABLE[0];
